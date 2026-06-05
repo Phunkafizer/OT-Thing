@@ -4529,6 +4529,7 @@
                         coolFactor: 0.3
                     },
                     chOn: true,
+                    chMode: "auto",
                     flowMax: 60,
                     flowMin: 10,
                     exponent: 1.3,
@@ -4570,6 +4571,7 @@
                         coolFactor: 0.3
                     },
                     chOn: false,
+                    chMode: "off",
                     flowMax: 40,
                     flowMin: 10,
                     exponent: 1.3,
@@ -7216,6 +7218,8 @@
                         statuscache.heatercircuit[ch] = {};
 
                     statuscache.heatercircuit[ch].ctrlMode = modeKey;
+                    if (config.heating?.[ch])
+                        config.heating[ch].chMode = modeKey;
                     updateHeroMetrics(false);
                     requestStatusRefresh(0);
                     flashElement(`#heroFlowSetCard${ch === 0 ? "" : "2"}`);
