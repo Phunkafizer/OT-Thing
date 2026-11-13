@@ -17,6 +17,8 @@
 #include "netw.h"
 #include "StatusLed.h"
 
+#include "leds.h"
+
 #ifdef DEBUG
     #include <ArduinoOTA.h>
 #endif
@@ -59,6 +61,7 @@ void setup() {
     pinMode(GPIO_CONFIG_BUTTON, INPUT);
     pinMode(GPIO_BOOT_BUTTON, INPUT_PULLUP);
     pinMode(GPIO_BYPASS_RELAY, INPUT_PULLUP);
+    ledRgb.init();
 
     Serial.begin();
     Serial.setTxTimeoutMs(100);
@@ -120,6 +123,8 @@ void loop() {
         netw.startWps();
         oldBootButtonState = digitalRead(GPIO_BOOT_BUTTON) == 0;
     }
+
+    ledRgb.loop();
 
 #ifdef DEBUG
     ArduinoOTA.handle();

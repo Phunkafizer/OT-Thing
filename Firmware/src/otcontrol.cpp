@@ -150,7 +150,7 @@ OTControl::OTControl():
 
 void OTControl::begin() {
     pinMode(GPIO_OTRED_LED, OUTPUT);
-    pinMode(GPIO_OTGREEN_LED, OUTPUT);
+    //pinMode(GPIO_OTGREEN_LED, OUTPUT);
     pinMode(GPIO_STEPUP_ENABLE, OUTPUT); // +24V enable for room unit (OT slave)
     pinMode(GPIO_BYPASS_RELAY, OUTPUT); // relay
     

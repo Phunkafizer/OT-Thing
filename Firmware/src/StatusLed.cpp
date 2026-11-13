@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "StatusLed.h"
 #include "hwdef.h"
+#include "leds.h"
 
 StatusLed statusLed;
 
@@ -11,6 +12,7 @@ void StatusLed::begin() {
 
     ticker.attach_ms(200, [this]() {
         setLedStatus((pattern & mask) != 0);
+        ledRgb.setTest((pattern & mask) != 0);
         mask >>= 1;
         if (!mask)
             mask = 0x8000;
