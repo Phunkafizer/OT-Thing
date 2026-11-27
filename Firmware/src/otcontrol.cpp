@@ -617,7 +617,7 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
     OTValue *otval = OTValue::getroomUnitValue(id);
     if (otval) {
         setOtValue(otval, mt, msg & 0xFFFF);
-        if (mt == OpenThermMessageType::WRITE_DATA)
+        if (otval->isDataMessage(mt))
             otval->setMsgResult(OpenThermMessageType::WRITE_ACK);
     }
 
