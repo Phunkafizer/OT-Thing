@@ -75,17 +75,7 @@ void CHcontrol::getJson(JsonObject &obj) {
     obj[FPSTR(STR_STATKEY_RETURNLIMITINTEGRATOR)] = round(retLimit.integState * 100) / 100.0;
     obj[FPSTR(STR_STATKEY_FLOWMIN)] = flowMin;
     obj[FPSTR(STR_STATKEY_FLOWOFFSET)] = flowOffset;
-
-    switch (mode) {
-    case HADiscovery::MODE_HEAT:
-        obj[FPSTR(STR_STATKEY_FLOWSETPOINT)] = flowTemp;
-        break;
-    case HADiscovery::MODE_AUTO:
-        obj[FPSTR(STR_STATKEY_FLOWSETPOINT)] = getFlow();
-        break;
-    default:
-        break;
-    }
+    obj[FPSTR(STR_STATKEY_FLOWSETPOINT)] = getFlow();
 
     modeStr = haDisc.getClimateModeStr(roomComp.mode);
     if (modeStr != nullptr)

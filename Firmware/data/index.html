@@ -5097,8 +5097,8 @@
             switch (key) {
                 case "flow": return ch === 0 ? "slave.flow_t" : "slave.flow_t2";
                 case "dhw": return ch === 0 ? "slave.dhw_t" : "slave.dhw_t2";
-                case "ret": return "heatercircuit.0.returnTemp";
-                case "flowSet": return "heatercircuit.$.flowsetpoint";
+                case "ret": return `heatercircuit.${ch}.returnTemp`;
+                case "flowSet": return ch === 0 ? "master.ch_set_t.data" : "master.ch_set_t2.data";
                 case "ch": return ch === 0 ? "slave.status.ch_mode" : "slave.status.ch2_mode";
                 case "dhwMode": return "slave.status.dhw_mode";
                 case "flame": return "slave.status.flame";
@@ -5418,7 +5418,7 @@
             const flowVal = parseNumber((currentCh === 0) ? statuscache?.slave?.flow_t : statuscache?.slave?.flow_t2);
             const dhwVal = parseNumber((currentCh === 0) ? statuscache?.slave?.dhw_t : statuscache?.slave?.dhw_t2);
             const returnVal = parseNumber(statuscache?.heatercircuit?.[0]?.returnTemp);
-            const flowSetVal = parseNumber(statuscache?.heatercircuit?.[currentCh]?.flowsetpoint);
+            const flowSetVal = parseNumber((currentCh === 0) ? statuscache?.master?.ch_set_t?.data : statuscache?.master?.ch_set_t2?.data);
             const chActive = (currentCh === 0)
                 ? statuscache?.slave?.status?.ch_mode === true
                 : statuscache?.slave?.status?.ch2_mode === true;
