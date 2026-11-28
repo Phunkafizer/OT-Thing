@@ -508,6 +508,16 @@ bool OTControl::isHeatCool() const {
     return slaveApp == SLAVEAPP_HEATCOOL;
 }
 
+void OTControl::onNetworkMessage(const char source, const unsigned long msg) {
+    switch (source) {
+    case 'B':
+        sendResponse(msg);
+        break;
+    default:
+        break;
+    }
+}
+
 void OTControl::OnRxMaster(const unsigned long msg, const OpenThermResponseStatus status) {
     if (status == OpenThermResponseStatus::TIMEOUT) {
         master.timeoutCount++;
@@ -721,6 +731,14 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
                     roomSetPoint[1].get(t);
 
                 resp = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(t));
+                break;
+            }
+
+            case MaxTSet: {
+                double tmax = chcontrol[0].getFlowMax();
+                if (OTValue::slaveConfig->hasCh(1) && chcontrol[1].getFlowMax() > tmax)
+                    tmax = chcontrol[1].getFlowMax();
+                resp = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(tmax));
                 break;
             }
 

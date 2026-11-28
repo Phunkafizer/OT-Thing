@@ -2,6 +2,7 @@
 #include "portal.h"
 #include "otvalues.h"
 #include "main.h"
+#include "otcontrol.h"
 
 OtGwCommand command;
 
@@ -30,7 +31,25 @@ void OtGwCommand::onNewClient(void* arg, AsyncClient* client) {
 }
 
 void OtGwCommand::onClientData(void* arg, AsyncClient* client, void *data, size_t len) {
-    ;
+    if (len < 9)
+        return;
+
+    char dir = ((char*)data)[0];
+    unsigned long msg = 0;
+    int i = 1;
+    for (; i<=8; i++) {
+        msg <<= 4;
+        if (((char*)data)[i] >= '0' && ((char*)data)[i] <= '9')
+            msg |= ((char*)data)[i] - '0';
+        else if (((char*)data)[i] >= 'A' && ((char*)data)[i] <= 'F')
+            msg |= ((char*)data)[i] - 'A' + 10;
+        else if (((char*)data)[i] >= 'a' && ((char*)data)[i] <= 'f')
+            msg |= ((char*)data)[i] - 'a' + 10;
+        else
+            return; // Invalid character, stop processing
+    }
+
+    otcontrol.onNetworkMessage(dir, msg);
 }
 
 void OtGwCommand::onClientDisconnect(void* arg, AsyncClient* client) {

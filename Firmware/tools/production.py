@@ -982,13 +982,21 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nBatch upload cancelled.")
 else:
-    # Invoked as a PlatformIO extra script: register the interactive uploader.
     Import("env")
     BUILD_ENV = env["PIOENV"]
     project_dir = env.subst("$PROJECT_DIR")
 
     def run_batch_upload(source, target, env):
-        batch_upload(project_dir)
+        script_path = os.path.join(project_dir, "tools", "production.py")
+        uv_exe = shutil.which("uv") or "uv"
+        if sys.platform == "win32":
+            subprocess.Popen(
+                [uv_exe, "run", script_path],
+                cwd=project_dir,
+                creationflags=subprocess.CREATE_NEW_CONSOLE,
+            )
+        else:
+            subprocess.Popen([uv_exe, "run", script_path], cwd=project_dir)
 
     env.AddCustomTarget(
         name="production-upload",
@@ -997,5 +1005,3 @@ else:
         title="Production Upload",
         description="Build and start continuous production device programming",
     )
-
-    

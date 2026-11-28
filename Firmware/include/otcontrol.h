@@ -153,6 +153,7 @@ public:
     void resetScheduler(const uint8_t channel);
     void startScanIds();
     bool isHeatCool() const;
+    void onNetworkMessage(const char source, const unsigned long msg);
 };
 
 extern OTControl otcontrol;
