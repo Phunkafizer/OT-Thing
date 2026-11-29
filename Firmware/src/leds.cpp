@@ -59,7 +59,7 @@ void LedDiscrete::otSlaveRx() {
 }
 
 void LedDiscrete::setStatusLed(const bool on) {
-    digitalWrite(GPIO_STATUS_LED, on);
+    digitalWrite(GPIO_STATUS_LED, !on);
 }
 
 
