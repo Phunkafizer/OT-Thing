@@ -612,8 +612,18 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
     OTValue *otval = OTValue::getroomUnitValue(id);
     if (otval) {
         setOtValue(otval, mt, msg & 0xFFFF);
-        if (otval->isDataMessage(mt))
-            otval->setMsgResult(OpenThermMessageType::WRITE_ACK);
+        if (otval->isDataMessage(mt)) {
+            switch (mt) {
+            case OpenThermMessageType::READ_DATA:
+                otval->setMsgResult(OpenThermMessageType::READ_ACK);
+                break;
+            case OpenThermMessageType::WRITE_DATA:
+                otval->setMsgResult(OpenThermMessageType::WRITE_ACK);
+                break;
+            default:
+                break;
+            }
+        }
     }
 
     switch (otMode) {
