@@ -138,7 +138,7 @@ OTValue *slaveValues[NUM_SLAVE_VALUES] = { // replydata collected (read) from a 
     new OTValueu16(             DHWBurnerStarts,            120,                PSTR("DHW burnerstarts")),
     new OTValueOperatingHours(  BurnerOperationHours,                           PSTR("burner op. hours")),
     new OTValueOperatingHours(  CHPumpOperationHours,                           PSTR("CH pump op. hours")),
-    new OTValueOperatingHours(  DHWPumpValveOperationHours,                     PSTR("DHW pump/value op. hours")),
+    new OTValueOperatingHours(  DHWPumpValveOperationHours,                     PSTR("DHW pump/valve op. hours")),
     new OTValueOperatingHours(  DHWBurnerOperationHours,                        PSTR("DHW op. hours")),
     new OTValueFaultFlags(                                  30),
     new OTValueRemoteParameter(),
