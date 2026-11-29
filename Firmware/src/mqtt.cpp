@@ -341,7 +341,7 @@ bool Mqtt::setValue(const String &key, const String &value, const bool viaHttp, 
     case TOPIC_ROOMSETPOINT2: {
         const uint8_t ch = (uint8_t) (etop - TOPIC_ROOMSETPOINT1);
         double d = value.toFloat();
-        roomSetPoint[ch].set(d, Sensor::SOURCE_MQTT, lastSrc);
+        roomSetPoint[ch].set(d, Sensor::SOURCE_MQTT, lastSrc, !retained);
         if (retained)
             otcontrol.resetScheduler(ch);
         otcontrol.forceFlowCalc(ch);

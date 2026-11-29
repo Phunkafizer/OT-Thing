@@ -167,6 +167,20 @@ AutoSensor::AutoSensor():
     memset(values, 0, sizeof(values));
 }
 
+void AutoSensor::set(const double val, const Source src, const Source lastSrc, const bool forceChange) {
+    if ((this->src == SOURCE_AUTO) && (src != SOURCE_NA)) {
+        if ((val != values[src]) || forceChange) {
+            Source tmp = lastSrc;
+            if (tmp == SOURCE_NA)
+                tmp = src;
+            Sensor::set(val, SOURCE_AUTO, tmp);
+            values[src] = val;
+        }
+    }
+    else
+        Sensor::set(val, src, lastSrc);
+}
+
 void AutoSensor::set(const double val, const Source src, const Source lastSrc) {
     if ((this->src == SOURCE_AUTO) && (src != SOURCE_NA)) {
         if (val != values[src]) {
