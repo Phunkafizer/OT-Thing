@@ -577,7 +577,7 @@ String Mqtt::getValuePath(const ValueTemplateType vt, PGM_P field, const uint8_t
 
 String Mqtt::getValueTemplate(const ValueTemplateType vt, PGM_P field, const uint8_t ch, const uint8_t ommit) {
     String result = getValuePath(vt, field, ch, ommit);
-    result += F("{{ tmp if tmp is not none else '' }}");
+    result += F("{{ none if (tmp is not defined) else tmp }}");
     return result;
 }
 
