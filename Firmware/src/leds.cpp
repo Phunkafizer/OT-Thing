@@ -1,39 +1,83 @@
 #include "leds.h"
 #include "hwdef.h"
 
-LedRgb ledRgb;
+LedBase *leds;
 
-void LedDiscrete::init() {
-    // Initialize discrete LED
+void LedBase::setSlavePresent(const bool hasSlave) {
+    this->hasSlave = hasSlave;
 }
 
-void LedRgb::init() {
+void LedDiscrete::begin() {
+    pinMode(GPIO_OTRED_LED, OUTPUT);
+    pinMode(GPIO_OTGREEN_LED, OUTPUT);
+    pinMode(GPIO_STATUS_LED, OUTPUT);
+
+    setLedOTGreen(false);
+    setLedOTRed(false);
+    setStatusLed(false);
+}
+
+void LedDiscrete::loop() {
+    if (millis() > lastGreen + 100)
+        setLedOTGreen(false);
+    if (millis() > lastRed + 100)
+        setLedOTRed(false);
+}
+
+void LedDiscrete::setLedOTRed(const bool on) {
+    digitalWrite(GPIO_OTRED_LED, !on);
+}
+
+void LedDiscrete::setLedOTGreen(const bool on) {
+    digitalWrite(GPIO_OTGREEN_LED, on);
+}
+
+void LedDiscrete::otMasterTx() {
+    if (!hasSlave) {
+        setLedOTRed(true);
+        lastRed = millis();
+    }
+}
+
+void LedDiscrete::otMasterRx() {
+    if (hasSlave) {
+        setLedOTRed(true);
+        lastRed = millis();
+    }
+    else {
+        setLedOTGreen(true);
+        lastGreen = millis();
+    }
+}
+
+void LedDiscrete::otSlaveTx() {
+}
+
+void LedDiscrete::otSlaveRx() {
+    setLedOTGreen(true);
+    lastGreen = millis();
+}
+
+void LedDiscrete::setStatusLed(const bool on) {
+    digitalWrite(GPIO_STATUS_LED, on);
+}
+
+
+void LedRgb::begin() {
     rmtInit(GPIO_RMT_TX, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, RMT_FREQ_HZ);
     rmtSetEOT(GPIO_RMT_TX, 0); // idle level low
 
-    pixels[0].r = 0;
-    pixels[0].g = 0;
-    pixels[0].b = 0;
-
-    pixels[1].r = 0;
-    pixels[1].g = 80;
-    pixels[1].b = 0;
-
-    pixels[2].r = 0;
-    pixels[2].g = 0;
-    pixels[2].b = 0;
+    pixels[0].set(0, 0, 0);
+    pixels[1].set(0, 0, 0);
+    pixels[2].set(0, 0, 0);
 }
 
 void LedRgb::loop() {
-    static uint32_t last_led = 0;
-
-    if (millis() - last_led > 100) {
-        last_led = millis();
-        show();
-
-        pixels[0].r += 10;
-        pixels[1].g += 10;
+    for (int i=0; i < NUM_LEDS; ++i) {
+        if (millis() > pixels[i].last + 100)
+            pixels[i].set(0, 0, 0);
     }
+    show();
 }
 
 void LedRgb::show() {
@@ -67,7 +111,37 @@ void LedRgb::show() {
     rmtWriteAsync(GPIO_RMT_TX, ledbuf, NUM_LEDS * 24);
 }
 
-void LedRgb::setTest(const bool value) {
-    pixels[2].b = value ? 200 : 0;
+void LedRgb::otMasterTx() {
+    pixels[0].set(200, 0, 0);
+    pixels[0].last = millis();
+    show();
+}
+
+void LedRgb::otMasterRx() {
+    if (!hasSlave) {
+        pixels[0].set(0, 200, 0);
+        pixels[0].last = millis();
+    }
+    show();
+}
+
+void LedRgb::otSlaveTx() {
+    if (hasSlave) {
+        pixels[1].set(200, 0, 0);
+        pixels[1].last = millis();
+    }
+    show();
+}
+
+void LedRgb::otSlaveRx() {
+    if (hasSlave) {
+        pixels[1].set(0, 200, 0);
+        pixels[1].last = millis();
+    }
+    show();
+}
+
+void LedRgb::setStatusLed(const bool on) {
+    pixels[2].set(0, 0, on ? 200 : 0);
     show();
 }

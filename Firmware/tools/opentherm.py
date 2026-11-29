@@ -37,7 +37,10 @@ class Ids(Enum):
     MASTER_CONFIGURATION = IdSpec(2, "Master configuration", Access.W)
     SLAVE_CONFIGURATION = IdSpec(3, "Slave configuration", Access.R)
     ASF_FLAGS_OEM_FAULT_CODE = IdSpec(5, "ASF flags / OEM fault code", Access.R)
+    REMOTE_PARAMETER_TRANSFER_ENABLE_FLAGS = IdSpec(6, "Remote-parameter transfer-enable flags", Access.R)
     REMOTE_OVERRIDE_ROOM_SETPOINT = IdSpec(9, "Remote override room setpoint", Access.R)
+    NUMBER_OF_TRANSPARENT_SLAVE_PARAMETERS = IdSpec(10, "Number of transparent slave parameters", Access.R)
+    SIZE_OF_FAULT_BUFFER = IdSpec(12, "Size of fault buffer", Access.R)
     MAX_REL_MOD_LEVEL = IdSpec(14, "Maximum relative modulation level setting", Access.W)
     MAX_BOILER_CAPACITY_MIN_MOD_LEVEL = IdSpec(15, "Max boiler capacity & min modulation level", Access.R)
     ROOM_SETPOINT = IdSpec(16, "Room setpoint", Access.W, "f8.8", "°C")
@@ -63,6 +66,7 @@ class Ids(Enum):
     ACTUAL_INLET_FAN_SPEED = IdSpec(85, "Actual inlet fan speed", Access.R)
     MASTER_OT_VERSION = IdSpec(124, "OpenTherm version master", Access.W)
     MASTER_PROD_VERSION = IdSpec(126, "Master product version & type", Access.W)
+    SLAVE_PROD_VERSION = IdSpec(127, "Slave product version & type", Access.W)
 
     def __init__(self, spec: IdSpec) -> None:
         self.id = spec.id
@@ -92,12 +96,9 @@ _ID_LOOKUP: dict[int, Ids] = {member.id: member for member in Ids}
 
 IDNAMES: dict[int, str] = {
     4: "Remote request",
-    6: "Remote-parameter transfer-enable flags",
     7: "Cooling control signal",
     8: "Control setpoint 2 (TsetCH2)",
-    10: "Number of transparent slave parameters",
     11: "TSP index/value",
-    12: "Size of fault buffer",
     13: "FHB entry index/value",
     14: "Maximum relative modulation level setting",
     20: "Day of week & time of day",
@@ -161,8 +162,6 @@ IDNAMES: dict[int, str] = {
     122: "DHW pump/valve operation hours",
     123: "DHW burner operation hours",
     125: "OpenTherm version slave",
-
-    127: "Slave product version & type",
 }
 
 def decode_f8_8(raw_data: int) -> float:

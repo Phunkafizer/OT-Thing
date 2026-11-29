@@ -8,6 +8,7 @@
 #include "portal.h"
 #include "sensors.h"
 #include "devstatus.h"
+#include "leds.h"
 
 const char SLAVE_BRAND[] PROGMEM = "Seegel Systeme";
 
@@ -149,13 +150,8 @@ OTControl::OTControl():
 }
 
 void OTControl::begin() {
-    pinMode(GPIO_OTRED_LED, OUTPUT);
-    //pinMode(GPIO_OTGREEN_LED, OUTPUT);
     pinMode(GPIO_STEPUP_ENABLE, OUTPUT); // +24V enable for room unit (OT slave)
     pinMode(GPIO_BYPASS_RELAY, OUTPUT); // relay
-    
-    setLedOTGreen(false);
-    setLedOTRed(false);
 
     master.hal.begin(handleIrqMaster, otCbMaster);
     slave.hal.begin(handleIrqSlave, otCbSlave);
@@ -164,19 +160,10 @@ void OTControl::begin() {
 }
 
 void OTControl::masterPinIrq() {
-    bool state = digitalRead(GPIO_OTMASTER_IN);
-
-    if (otMode == OTMODE_MASTER) // in master mode green LED is used for RX, red LED for TX
-        setLedOTGreen(state);
-    else
-        setLedOTRed(state);
-    
     master.hal.handleInterrupt();
 }
 
 void OTControl::slavePinIrq() {
-    const bool state = digitalRead(GPIO_OTSLAVE_IN);
-    setLedOTGreen(state);
     slave.hal.handleInterrupt();
 }
 
@@ -256,12 +243,7 @@ void OTControl::hwYield() {
     vTaskDelay(1);
     master.hal.process();
     slave.hal.process();
-    
-    if (otMode == OTMODE_MASTER) {
-        // in OTMASTER mode use OT LEDs as master TX & RX
-        if (millis() > master.lastTx + 50)
-            setLedOTRed(false);
-    }
+    leds->loop();
 }
 
 void OTControl::loop() {
@@ -447,6 +429,7 @@ bool OTControl::hasSlave() const {
 }
 
 void OTControl::sendRequest(const char source, const unsigned long msg) {
+    leds->otMasterTx();
     master.sendRequest(source, msg);
     lastMsgId = OpenTherm::getDataID(msg);
     if (isMaster()) {
@@ -455,11 +438,11 @@ void OTControl::sendRequest(const char source, const unsigned long msg) {
             const auto mt = OpenTherm::getMessageType(msg);
             val->setValue(mt, msg & 0xFFFF);
         }
-        setLedOTRed(true); // when we're OTMASTER use red LED as TX LED
     }
 }
 
 void OTControl::sendResponse(const unsigned long msg, const char source) {
+    leds->otSlaveTx();
     slave.sendResponse(source, msg);
 }
 
@@ -525,6 +508,7 @@ void OTControl::OnRxMaster(const unsigned long msg, const OpenThermResponseStatu
         return;
     }
   
+    leds->otMasterRx();
     // we received response from connected slave (boiler, ventilation, solar storage)
     auto id = OpenTherm::getDataID(msg);
     auto mt = OpenTherm::getMessageType(msg);
@@ -606,6 +590,7 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
         return;
     }
 
+    leds->otSlaveRx();
     // we received a request from connected room unit
 
     auto id = OpenTherm::getDataID(msg);
@@ -1100,6 +1085,7 @@ void OTControl::setConfig(JsonObject &config) {
         }
     }
     devconfig.masterOvrdEnabled = (otMode == OTMODE_MASTER_SLAVE);
+    leds->setSlavePresent(hasSlave());
 
     for (int i=0; i<NUM_HEATCIRCUITS; i++) {
         JsonObject obj = config[FPSTR(STR_CONFKEY_HEATING)][i];

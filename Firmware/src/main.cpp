@@ -16,7 +16,6 @@
 #include "auxInput.h"
 #include "netw.h"
 #include "StatusLed.h"
-
 #include "leds.h"
 
 #ifdef DEBUG
@@ -57,11 +56,29 @@ bool readHWVersion(uint8_t &hwMajor, uint8_t &hwMinor) {
 }
 
 void setup() {
-    statusLed.begin();
     pinMode(GPIO_CONFIG_BUTTON, INPUT);
     pinMode(GPIO_BOOT_BUTTON, INPUT_PULLUP);
     pinMode(GPIO_BYPASS_RELAY, INPUT_PULLUP);
-    ledRgb.init();
+
+    uint16_t hwv;
+    if (nvs_flash_init() == ESP_OK) {
+        nvs_handle_t handle;
+        if (nvs_open("hw_info", NVS_READONLY, &handle) == ESP_OK) {
+            uint8_t tmp[2];
+            if ( (nvs_get_u8(handle, "major", &tmp[0]) == ESP_OK) && (nvs_get_u8(handle, "minor", &tmp[1]) == ESP_OK) )
+                hwv = tmp[0] << 8 | tmp[1];
+            nvs_close(handle);
+        }
+    }
+
+    if (hwv >= 0x0300) {
+        leds = new LedRgb();
+    }
+    else
+        leds = new LedDiscrete();
+    
+    leds->begin();
+    statusLed.begin();
 
     Serial.begin();
     Serial.setTxTimeoutMs(100);
@@ -124,7 +141,7 @@ void loop() {
         oldBootButtonState = digitalRead(GPIO_BOOT_BUTTON) == 0;
     }
 
-    ledRgb.loop();
+    leds->loop();
 
 #ifdef DEBUG
     ArduinoOTA.handle();
