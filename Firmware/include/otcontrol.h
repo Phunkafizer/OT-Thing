@@ -81,7 +81,6 @@ private:
         uint8_t coolingCtrl;
     } boilerCtrl;
     FlameStats flameStats;
-    OpenThermMessageID lastMsgId;
     uint16_t id_scan {256};
     OTWRSetBoilerTemp setBoilerRequest[NUM_HEATCIRCUITS];
     OTWRMasterConfigMember setMasterConfigMember;
@@ -94,6 +93,8 @@ private:
     OTWRSetMaxCh setMaxCh;
     OTWRSetCoolingCtrl setCoolingCtrlSetpoint;
     uint8_t masterMemberId;
+    OpenThermMessageID lastReqMsgId;
+    OpenThermMessageType lastReqMsgType;
     struct OTInterface {
         OTInterface(const uint8_t inPin, const uint8_t outPin, const bool isSlave);
         OpenTherm hal;
@@ -102,7 +103,6 @@ private:
         uint32_t timeoutCount;
         uint32_t invalidCount;
         unsigned long lastRx; // millis
-        unsigned long lastTx; // millis
         SemaphoreHandle_t mutex;
         void sendRequest(const char source, const unsigned long msg);
         void resetCounters();
