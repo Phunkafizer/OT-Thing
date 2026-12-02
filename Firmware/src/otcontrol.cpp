@@ -768,7 +768,10 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
         }
 
         case OpenThermMessageType::WRITE_DATA: {
-            resp = OpenTherm::buildResponse(OpenThermMessageType::WRITE_ACK, id, msg & 0xFFFF);
+            if (otval) // only acknowledge write if value is in roomUnitValues
+                resp = OpenTherm::buildResponse(OpenThermMessageType::WRITE_ACK, id, msg & 0xFFFF);
+            else
+                resp = OpenTherm::buildResponse(OpenThermMessageType::UNKNOWN_DATA_ID, id, msg & 0xFFFF);
             sendResponse(resp, 'P');
 
             switch (id) {
