@@ -598,8 +598,10 @@ void OTControl::OnRxMaster(const unsigned long msg, const OpenThermResponseStatu
         setOtValue(otval, mt, newMsg & 0xFFFF);
     else {
         if (mt == OpenThermMessageType::READ_ACK) {
-            extraValues[id] = msg & 0xFFFF;
-            portal.textAll(F("no slave val!"));
+            if (isMaster())
+                extraValues[id] = msg & 0xFFFF;
+            else
+                portal.textAll(F("no slave val!"));
         }
     }
 
@@ -1135,7 +1137,12 @@ void OTControl::setConfig(JsonObject &config) {
             master.resetCounters();
             slave.resetCounters();
         }
+
+        extraValues.clear();
+        extraIterator = extraValues.begin();
+        id_scan = 256;
     }
+    
     devconfig.masterOvrdEnabled = (otMode == OTMODE_MASTER_SLAVE);
     leds->setSlavePresent(hasSlave());
 

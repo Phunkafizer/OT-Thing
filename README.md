@@ -236,6 +236,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **Intergas** HRE 36/30A
 * **Junkers** Cerasmart ZSB 3-16 *(with OpenTherm module OTM 1)*
 * **Lamborghini** IX Condens 25 C
+* **Logic** Max C24IE
 * **MHG**
 * **Remeha** Elga Ace
 * **Remeha** Tzerra 28c
@@ -253,6 +254,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **De Dietrich** iSense (AD289)
 * **Evohome** R8810 bridge
 * **Google** Nest Thermostat E
+* **Honeywell** Chronotherm 4
 * **Honeywell** DT4M
 * **Hoval** RS-OT
 * **Immergas** CAR V2
