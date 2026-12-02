@@ -9,6 +9,7 @@
 #include "sensors.h"
 #include "devstatus.h"
 #include "leds.h"
+#include "devconfig.h"
 
 const char SLAVE_BRAND[] PROGMEM = "Seegel Systeme";
 
@@ -1154,8 +1155,11 @@ void OTControl::setConfig(JsonObject &config) {
 }
 
 void OTControl::setChCtrlMode(const HADiscovery::ClimateMode mode, const uint8_t channel) {
+    const bool changed = chcontrol[channel].mode != mode;
     chcontrol[channel].mode = mode;
     setBoilerRequest[channel].force();
+    if (changed) // retained MQTT messages repeat the mode on every reconnect, avoid needless flash writes
+        devconfig.patchChMode(channel, mode);
 }
 
 void OTControl::setOverrideChOn(const bool ovrd, const uint8_t channel) {

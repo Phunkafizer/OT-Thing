@@ -176,6 +176,26 @@ void DevConfig::remove() {
     LittleFS.remove(FPSTR(CFG_FILENAME));
 }
 
+void DevConfig::patchChMode(const uint8_t channel, const HADiscovery::ClimateMode mode) {
+    File f = getFile();
+    if (!f) return;
+
+    JsonDocument doc;
+    auto err = deserializeJson(doc, f);
+    f.close();
+    if (err) return;
+
+    if (mode != HADiscovery::MODE_OFF && mode != HADiscovery::MODE_HEAT && mode != HADiscovery::MODE_AUTO)
+        return;
+
+    doc[F("heating")][channel][F("chMode")] = (int) mode;
+
+    File fw = LittleFS.open(FPSTR(CFG_FILENAME), "w");
+    if (!fw) return;
+    serializeJson(doc, fw);
+    fw.close();
+}
+
 void DevConfig::loop() {
     if (writeBufFlag) {
         writeBufFlag = false;

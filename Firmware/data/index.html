@@ -4529,6 +4529,7 @@
                         coolFactor: 0.3
                     },
                     chOn: true,
+                    chMode: 2, // HADiscovery::ClimateMode: 0 off, 1 heat, 2 auto
                     flowMax: 60,
                     flowMin: 10,
                     exponent: 1.3,
@@ -4570,6 +4571,7 @@
                         coolFactor: 0.3
                     },
                     chOn: false,
+                    chMode: 0,
                     flowMax: 40,
                     flowMin: 10,
                     exponent: 1.3,
@@ -7200,6 +7202,9 @@
             }
         }
 
+        // chMode in config.json holds HADiscovery::ClimateMode as int
+        const CH_MODE_IDS = { off: 0, heat: 1, auto: 2 };
+
         function setFlowMode(ch, mode) {
             const modeKey = normalizeRoomMode(mode);
             if (!modeKey)
@@ -7216,6 +7221,8 @@
                         statuscache.heatercircuit[ch] = {};
 
                     statuscache.heatercircuit[ch].ctrlMode = modeKey;
+                    if (config.heating?.[ch] && modeKey in CH_MODE_IDS)
+                        config.heating[ch].chMode = CH_MODE_IDS[modeKey];
                     updateHeroMetrics(false);
                     requestStatusRefresh(0);
                     flashElement(`#heroFlowSetCard${ch === 0 ? "" : "2"}`);
