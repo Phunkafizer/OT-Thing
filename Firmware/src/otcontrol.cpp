@@ -448,10 +448,9 @@ void OTControl::sendResponse(const unsigned long msg, const char source) {
 void OTControl::setOtValue(OTValue *otval, const OpenThermMessageType mt, const uint16_t data) {
     if (otval) {
         otval->setValue(mt, data);
-        const OpenThermMessageID id = otval->getId();
         if (otval->isDataMessage(mt)) {
             const double d = OpenTherm::getFloat(data);
-            switch (id) {
+            switch (otval->getId()) {
             case Toutside:
                 outsideTemp.set(d, Sensor::SOURCE_OT);
                 break;
@@ -492,6 +491,9 @@ bool OTControl::isHeatCool() const {
 
 void OTControl::onNetworkMessage(const char source, const unsigned long msg) {
     switch (source) {
+    case 'T':
+        sendRequest(0, msg);
+        break;
     case 'B':
         sendResponse(msg);
         break;
@@ -546,39 +548,6 @@ void OTControl::OnRxMaster(const unsigned long msg, const OpenThermResponseStatu
             break;
         }
 
-        if ( (lastReqMsgType == OpenThermMessageType::READ_DATA) && (mt != OpenThermMessageType::READ_ACK) && (lastReqMsgId == id) ) {
-            // some roomunits read W-only IDs offspec ("RAM 786"), if boiler rejected request we help out
-            OTValue *masterVal = OTValue::getMasterValue(id);
-            double temp;
-            switch (id) {
-            case TrSet:
-                roomTemp[0].get(temp);
-                newMsg = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(temp));
-                break;
-
-            case TrSetCH2:
-                roomTemp[1].get(temp);
-                newMsg = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(temp));
-                break;
-
-            case Tr:
-                roomTemp[0].get(temp);
-                newMsg = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(temp));
-                break;
-
-            case TrCH2:
-                roomTemp[1].get(temp);
-                newMsg = OpenTherm::buildResponse(OpenThermMessageType::READ_ACK, id, tmpToData(temp));
-                break;
-            
-            default:
-                break;
-            }
-
-            if (masterVal && (newMsg != msg))
-                masterVal->setValue(OpenThermMessageType::READ_ACK, newMsg & 0xFFFF);
-        }
-
         sendResponse(newMsg);
     }
 
@@ -624,9 +593,9 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
         return;
     }
 
-    leds->otSlaveRx();
     // we received a request from connected room unit
-
+    leds->otSlaveRx();
+    
     auto id = OpenTherm::getDataID(msg);
     auto mt = OpenTherm::getMessageType(msg);
     unsigned long newMsg = msg;
@@ -645,19 +614,9 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
 
     OTValue *otval = OTValue::getroomUnitValue(id);
     if (otval) {
-        setOtValue(otval, mt, msg & 0xFFFF);
-        if (otval->isDataMessage(mt)) {
-            switch (mt) {
-            case OpenThermMessageType::READ_DATA:
-                otval->setMsgResult(OpenThermMessageType::READ_ACK);
-                break;
-            case OpenThermMessageType::WRITE_DATA:
-                otval->setMsgResult(OpenThermMessageType::WRITE_ACK);
-                break;
-            default:
-                break;
-            }
-        }
+        // some roomunits (e. g. RAM 786) send values as READ_DATA even though they should be WRITE_DATA
+        setOtValue(otval, OpenThermMessageType::WRITE_DATA, msg & 0xFFFF);
+        otval->setMsgResult(OpenThermMessageType::WRITE_ACK);
     }
 
     switch (otMode) {
@@ -1142,7 +1101,7 @@ void OTControl::setConfig(JsonObject &config) {
         extraIterator = extraValues.begin();
         id_scan = 256;
     }
-    
+
     devconfig.masterOvrdEnabled = (otMode == OTMODE_MASTER_SLAVE);
     leds->setSlavePresent(hasSlave());
 
