@@ -60,7 +60,7 @@ void setup() {
     pinMode(GPIO_BOOT_BUTTON, INPUT_PULLUP);
     pinMode(GPIO_BYPASS_RELAY, INPUT_PULLUP);
 
-    uint16_t hwv;
+    uint16_t hwv = 0x0000;
     if (nvs_flash_init() == ESP_OK) {
         nvs_handle_t handle;
         if (nvs_open("hw_info", NVS_READONLY, &handle) == ESP_OK) {
