@@ -21,12 +21,12 @@ void CHcontrol::setConfig(JsonObject &obj, const bool init) {
     bool chOn = obj[F("chOn")];
     mode = chOn ? HADiscovery::MODE_AUTO : HADiscovery::MODE_OFF;
 
-    // Restore persisted mode if present; overrides legacy chOn fallback
-    String chModeStr = obj[F("chMode")] | "";
-    if (!chModeStr.isEmpty()) {
-        HADiscovery::ClimateMode m = haDisc.strToClimateMode(chModeStr);
-        if (m != HADiscovery::MODE_UNKNOWN)
-            mode = m;
+    // Restore persisted mode (HADiscovery::ClimateMode as int) if present;
+    // overrides the legacy chOn fallback
+    if (obj[F("chMode")].is<int>()) {
+        const int m = obj[F("chMode")].as<int>();
+        if (m == HADiscovery::MODE_OFF || m == HADiscovery::MODE_HEAT || m == HADiscovery::MODE_AUTO)
+            mode = (HADiscovery::ClimateMode) m;
     }
 
     config.roomSet = obj[F("roomsetpoint")][F("temp")] | 21.0; // default room set point

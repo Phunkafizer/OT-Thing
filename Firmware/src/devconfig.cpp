@@ -185,15 +185,10 @@ void DevConfig::patchChMode(const uint8_t channel, const HADiscovery::ClimateMod
     f.close();
     if (err) return;
 
-    PGM_P modeStr;
-    switch (mode) {
-    case HADiscovery::MODE_OFF:  modeStr = HA_CLIMATE_MODE_OFF;  break;
-    case HADiscovery::MODE_HEAT: modeStr = HA_CLIMATE_MODE_HEAT; break;
-    case HADiscovery::MODE_AUTO: modeStr = HA_CLIMATE_MODE_AUTO; break;
-    default: return;
-    }
+    if (mode != HADiscovery::MODE_OFF && mode != HADiscovery::MODE_HEAT && mode != HADiscovery::MODE_AUTO)
+        return;
 
-    doc[F("heating")][channel][F("chMode")] = FPSTR(modeStr);
+    doc[F("heating")][channel][F("chMode")] = (int) mode;
 
     File fw = LittleFS.open(FPSTR(CFG_FILENAME), "w");
     if (!fw) return;
