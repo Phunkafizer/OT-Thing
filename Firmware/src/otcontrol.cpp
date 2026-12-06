@@ -591,6 +591,9 @@ unsigned long OTControl::buildBrandResponse(const OpenThermMessageID id, const S
 void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus status) {
     if (status == OpenThermResponseStatus::INVALID) {
         slave.invalidCount++;
+        char buf[32];
+        snprintf_P(buf, sizeof(buf), PSTR("RX slave invalid: 0x%08lX"), msg);
+        portal.textAll(buf);
         return;
     }
 

@@ -468,6 +468,8 @@
         .metric-card.pinned-hero-card[draggable="true"] {
             cursor: grab;
             touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
 
         .metric-card.pinned-hero-card.is-dragging {
@@ -478,6 +480,16 @@
         .metric-card.pinned-hero-card.is-drag-over {
             border-color: var(--accent-soft);
             box-shadow: 0 0 0 2px rgba(240, 207, 138, 0.34);
+        }
+
+        .metric-card.pinned-hero-card.touch-drag-ghost {
+            position: fixed;
+            z-index: 9999;
+            margin: 0;
+            pointer-events: none;
+            opacity: 0.88;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+            transform: scale(1.02);
         }
 
         .metric-card.pinned-hero-card:hover {
@@ -4643,6 +4655,7 @@
         statuscache = {},
         roomsetpoint = [21, 21], // used for drawing curve
         pinnedHeroFields = new Set(),
+        draggedPinnedHeroField = null,
         historyTree = {},
         currentCh = 0,
         scheduleEditIndex = [null, null],
@@ -5548,6 +5561,15 @@
             saveUiState({ pinnedHeroFields: orderedFields });
         }
 
+        function shouldInsertPinnedAfter(targetCard, clientX, clientY) {
+            const cardRect = targetCard.getBoundingClientRect();
+            const parentRect = targetCard.parentElement?.getBoundingClientRect();
+            const singleColumn = parentRect && cardRect.width >= parentRect.width * 0.75;
+            if (singleColumn)
+                return clientY > cardRect.top + (cardRect.height / 2);
+            return clientX > cardRect.left + (cardRect.width / 2);
+        }
+
         function reorderPinnedHeroFields(fieldPath, targetFieldPath, insertAfter) {
             const orderedFields = Array.from(pinnedHeroFields)
                 .filter((field) => field !== fieldPath);
@@ -5760,6 +5782,7 @@
             if (!heroMetrics)
                 return;
 
+            __(".touch-drag-ghost").forEach((el) => el.remove());
             __(".pinned-hero-card", heroMetrics).forEach((card) => card.remove());
 
             const staleFields = [];
@@ -5790,44 +5813,164 @@
                     }
                 });
 
+                let touchDrag = null;
+
+                const clearDragOver = () => {
+                    __(".pinned-hero-card", heroMetrics).forEach((target) => {
+                        target.classList.remove("is-drag-over");
+                    });
+                };
+
+                const cleanupTouchDrag = () => {
+                    if (touchDrag?.ghost)
+                        touchDrag.ghost.remove();
+                    touchDrag = null;
+                    card.classList.remove("is-dragging");
+                    clearDragOver();
+                };
+
                 card.addEventListener("dragstart", (ev) => {
+                    if (touchDrag?.active) {
+                        ev.preventDefault();
+                        return;
+                    }
+                    cleanupTouchDrag();
+                    draggedPinnedHeroField = fieldPath;
                     card.classList.add("is-dragging");
-                    ev.dataTransfer.effectAllowed = "move";
-                    ev.dataTransfer.setData("text/plain", fieldPath);
+                    if (ev.dataTransfer) {
+                        ev.dataTransfer.effectAllowed = "move";
+                        ev.dataTransfer.setData("text/plain", fieldPath);
+                    }
                 });
 
-                card.addEventListener("dragover", (ev) => {
-                    const draggedField = ev.dataTransfer.getData("text/plain");
+                card.addEventListener("dragenter", (ev) => {
+                    const draggedField = draggedPinnedHeroField || ev.dataTransfer?.getData("text/plain");
                     if (!draggedField || draggedField === fieldPath)
                         return;
 
                     ev.preventDefault();
-                    ev.dataTransfer.dropEffect = "move";
                     card.classList.add("is-drag-over");
                 });
 
-                card.addEventListener("dragleave", () => {
-                    card.classList.remove("is-drag-over");
+                card.addEventListener("dragover", (ev) => {
+                    const draggedField = draggedPinnedHeroField || ev.dataTransfer?.getData("text/plain");
+                    if (!draggedField || draggedField === fieldPath)
+                        return;
+
+                    ev.preventDefault();
+                    if (ev.dataTransfer)
+                        ev.dataTransfer.dropEffect = "move";
+                    card.classList.add("is-drag-over");
+                });
+
+                card.addEventListener("dragleave", (ev) => {
+                    if (!card.contains(ev.relatedTarget))
+                        card.classList.remove("is-drag-over");
                 });
 
                 card.addEventListener("drop", (ev) => {
                     ev.preventDefault();
                     card.classList.remove("is-drag-over");
-                    const draggedField = ev.dataTransfer.getData("text/plain");
+                    const draggedField = draggedPinnedHeroField || ev.dataTransfer?.getData("text/plain");
+                    draggedPinnedHeroField = null;
                     if (!draggedField || draggedField === fieldPath)
                         return;
 
-                    const cardRect = card.getBoundingClientRect();
-                    const insertAfter = ev.clientX > cardRect.left + (cardRect.width / 2);
+                    const insertAfter = shouldInsertPinnedAfter(card, ev.clientX, ev.clientY);
                     reorderPinnedHeroFields(draggedField, fieldPath, insertAfter);
                     renderPinnedHeroCards();
                 });
 
                 card.addEventListener("dragend", () => {
+                    draggedPinnedHeroField = null;
                     card.classList.remove("is-dragging");
-                    __(".pinned-hero-card", heroMetrics).forEach((target) => {
-                        target.classList.remove("is-drag-over");
-                    });
+                    clearDragOver();
+                });
+
+                card.addEventListener("touchstart", (ev) => {
+                    if (ev.touches.length !== 1)
+                        return;
+                    const touch = ev.touches[0];
+                    touchDrag = {
+                        id: touch.identifier,
+                        startX: touch.clientX,
+                        startY: touch.clientY,
+                        offsetX: 0,
+                        offsetY: 0,
+                        active: false,
+                        ghost: null,
+                        targetCard: null
+                    };
+                }, { passive: true });
+
+                card.addEventListener("touchmove", (ev) => {
+                    if (!touchDrag)
+                        return;
+                    const touch = Array.from(ev.touches).find((t) => t.identifier === touchDrag.id);
+                    if (!touch)
+                        return;
+
+                    if (!touchDrag.active) {
+                        if (Math.hypot(touch.clientX - touchDrag.startX, touch.clientY - touchDrag.startY) < 8)
+                            return;
+
+                        const rect = card.getBoundingClientRect();
+                        const ghost = card.cloneNode(true);
+                        ghost.classList.add("touch-drag-ghost");
+                        ghost.style.left = `${rect.left}px`;
+                        ghost.style.top = `${rect.top}px`;
+                        ghost.style.width = `${rect.width}px`;
+                        ghost.style.height = `${rect.height}px`;
+                        document.body.append(ghost);
+
+                        touchDrag.active = true;
+                        touchDrag.ghost = ghost;
+                        touchDrag.offsetX = touchDrag.startX - rect.left;
+                        touchDrag.offsetY = touchDrag.startY - rect.top;
+                        card.classList.add("is-dragging");
+                    }
+
+                    ev.preventDefault();
+                    touchDrag.ghost.style.left = `${touch.clientX - touchDrag.offsetX}px`;
+                    touchDrag.ghost.style.top = `${touch.clientY - touchDrag.offsetY}px`;
+
+                    const hit = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".pinned-hero-card");
+                    clearDragOver();
+                    if (hit && hit !== card && heroMetrics.contains(hit)) {
+                        hit.classList.add("is-drag-over");
+                        touchDrag.targetCard = hit;
+                    } else {
+                        touchDrag.targetCard = null;
+                    }
+                }, { passive: false });
+
+                card.addEventListener("touchend", (ev) => {
+                    if (!touchDrag)
+                        return;
+                    const touch = Array.from(ev.changedTouches).find((t) => t.identifier === touchDrag.id);
+                    if (!touch)
+                        return;
+
+                    const wasActive = touchDrag.active;
+                    const lastTarget = touchDrag.targetCard;
+                    cleanupTouchDrag();
+
+                    if (!wasActive)
+                        return;
+
+                    ev.preventDefault();
+                    const hit = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".pinned-hero-card");
+                    const dropCard = (hit && hit !== card && heroMetrics.contains(hit)) ? hit : lastTarget;
+                    if (!dropCard || !dropCard.dataset.field || dropCard.dataset.field === fieldPath)
+                        return;
+
+                    const insertAfter = shouldInsertPinnedAfter(dropCard, touch.clientX, touch.clientY);
+                    reorderPinnedHeroFields(fieldPath, dropCard.dataset.field, insertAfter);
+                    renderPinnedHeroCards();
+                });
+
+                card.addEventListener("touchcancel", () => {
+                    cleanupTouchDrag();
                 });
 
                 const valueEl = _$("div", { className: "metric-value" });

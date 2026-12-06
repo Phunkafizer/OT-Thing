@@ -1,27 +1,22 @@
+import argparse
 import opentherm
 from opentherm import *
-import socket
 import time
 
-sock = socket.create_connection(("ot2.fritz.box", 25238), timeout=5.0)
+ap = argparse.ArgumentParser(description="OpenTherm boiler emulator")
+ap.add_argument(
+    "--device",
+    default="ot2.fritz.box",
+    help=f"OTThing host or host:port (default: ot2.fritz.box, port {DEFAULT_PORT})",
+)
+args = ap.parse_args()
+
+try:
+    sock = create_connection(args.device, timeout=5.0)
+except ValueError as exc:
+    ap.error(str(exc))
+
 buffer = bytearray()
-
-def print_message(source: str, mt: MessageTypes, id: Ids | int, data: int) -> None:
-    if isinstance(id, Ids):
-        data_str = id.get_data_string(data)
-    else:
-        data_str = f"{data:04X}"
-    print(f"{source} {str(mt):16} ID: {id}, data: {data_str}")
-
-def send(direction: str, mt: MessageTypes, msg_id: Ids | int, data: int) -> None:
-    raw_id = msg_id if isinstance(msg_id, int) else msg_id.id
-    payload = ((mt & 0x7) << 28) | ((raw_id & 0xFFF) << 16) | (data & 0xFFFF)
-    ones = payload.bit_count()
-    parity = ones & 1
-    word = (parity << 31) | payload
-    text = f"{direction}{word:08X}\n"
-    sock.sendall(text.encode("utf-8"))
-    print_message(direction, mt, msg_id, data)
 
 readvalues = {
     Ids.REL_MOD_LEVEL: 0x0013,
@@ -53,21 +48,18 @@ writevalues = {
 
 while True:
     chunk = sock.recv(128)
+    if not chunk:
+        break
     buffer.extend(chunk)
     while (newline_idx := buffer.find(b"\n")) != -1:
         raw_line = bytes(buffer[:newline_idx])
         del buffer[: newline_idx + 1]
-        text = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+        parsed = parse_line(raw_line)
+        if parsed is None:
+            continue
 
-        source = text[0]
-        message = int(text[1:], 16)
-
-        mt = MessageTypes((message >> 28) & 0x07)
-        raw_id = (message >> 16) & 0xFF
-        id = Ids.from_id(raw_id) # message id
-        data = message & 0xFFFF # message data
-
-        print_message(source, mt, id, data)
+        source, message, mt, raw_id, msg_id, data = parsed
+        print_message(source, mt, msg_id, data)
 
         if source == "T":
             time.sleep(0.15)
@@ -76,17 +68,17 @@ while True:
                 reply = msg.build_reply(59.8)
 
             if mt == opentherm.MessageTypes.WRITE_DATA:
-                if id in writevalues:
-                    send("B", opentherm.MessageTypes.WRITE_ACK, id, data)
-                    if writevalues[id] != data:
-                        print(f"Changed {writevalues[id]:04X} -> {data:04X}")
-                        writevalues[id] = data
+                if msg_id in writevalues:
+                    send(sock, "B", opentherm.MessageTypes.WRITE_ACK, msg_id, data)
+                    if writevalues[msg_id] != data:
+                        print(f"Changed {writevalues[msg_id]:04X} -> {data:04X}")
+                        writevalues[msg_id] = data
                 else:
-                    send("B", opentherm.MessageTypes.UNKNOWN_DATA_ID, raw_id, 0)
+                    send(sock, "B", opentherm.MessageTypes.UNKNOWN_DATA_ID, raw_id, 0)
 
             elif mt == opentherm.MessageTypes.READ_DATA:
-                if id in readvalues:
-                    send("B", opentherm.MessageTypes.READ_ACK, id, readvalues[id])
+                if msg_id in readvalues:
+                    send(sock, "B", opentherm.MessageTypes.READ_ACK, msg_id, readvalues[msg_id])
                 else:
-                    send("B", opentherm.MessageTypes.UNKNOWN_DATA_ID, raw_id, 0)
+                    send(sock, "B", opentherm.MessageTypes.UNKNOWN_DATA_ID, raw_id, 0)
                     

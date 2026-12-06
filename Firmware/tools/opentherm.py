@@ -1,7 +1,35 @@
 from enum import IntEnum, Enum
 from dataclasses import dataclass
-from dataclasses import dataclass
 import inspect
+import socket
+
+DEFAULT_PORT = 25238
+
+
+def parse_device(device: str, default_port: int = DEFAULT_PORT) -> tuple[str, int]:
+    if device.startswith("["):
+        host, sep, rest = device[1:].partition("]")
+        if not sep:
+            raise ValueError(f"Invalid device address: {device}")
+        if rest.startswith(":"):
+            return host, int(rest[1:])
+        if rest:
+            raise ValueError(f"Invalid device address: {device}")
+        return host, default_port
+    if device.count(":") == 1:
+        host, port_str = device.rsplit(":", 1)
+        return host, int(port_str)
+    return device, default_port
+
+
+def create_connection(
+    device: str,
+    timeout: float = 5.0,
+    default_port: int = DEFAULT_PORT,
+) -> socket.socket:
+    host, port = parse_device(device, default_port=default_port)
+    return socket.create_connection((host, port), timeout=timeout)
+
 
 class MessageTypes(IntEnum):
     READ_DATA = 0
@@ -36,26 +64,54 @@ class Ids(Enum):
     CONTROL_SETPOINT = IdSpec(1, "Control setpoint (Tset)", Access.W, "f8.8", "°C")
     MASTER_CONFIGURATION = IdSpec(2, "Master configuration", Access.W)
     SLAVE_CONFIGURATION = IdSpec(3, "Slave configuration", Access.R)
+    REMOTE_REQUEST = IdSpec(4, "Remote request", Access.W)
     ASF_FLAGS_OEM_FAULT_CODE = IdSpec(5, "ASF flags / OEM fault code", Access.R)
     REMOTE_PARAMETER_TRANSFER_ENABLE_FLAGS = IdSpec(6, "Remote-parameter transfer-enable flags", Access.R)
+    COOLING_CONTROL_SIGNAL = IdSpec(7, "Cooling control signal", Access.W, "f8.8", "%")
+    CONTROL_SETPOINT_CH2 = IdSpec(8, "Control setpoint 2 (TsetCH2)", Access.W, "f8.8", "°C")
     REMOTE_OVERRIDE_ROOM_SETPOINT = IdSpec(9, "Remote override room setpoint", Access.R)
     NUMBER_OF_TRANSPARENT_SLAVE_PARAMETERS = IdSpec(10, "Number of transparent slave parameters", Access.R)
+    TSP_ENTRY = IdSpec(11, "TSP index/value", Access.RW)
     SIZE_OF_FAULT_BUFFER = IdSpec(12, "Size of fault buffer", Access.R)
+    FHB_ENTRY = IdSpec(13, "FHB entry index/value", Access.R)
     MAX_REL_MOD_LEVEL = IdSpec(14, "Maximum relative modulation level setting", Access.W)
     MAX_BOILER_CAPACITY_MIN_MOD_LEVEL = IdSpec(15, "Max boiler capacity & min modulation level", Access.R)
     ROOM_SETPOINT = IdSpec(16, "Room setpoint", Access.W, "f8.8", "°C")
     REL_MOD_LEVEL = IdSpec(17, "Relative modulation level", Access.R)
     CH_WATER_PRESSURE = IdSpec(18, "CH water pressure", Access.R)
     DHW_FLOW_RATE = IdSpec(19, "DHW flow rate", Access.R)
+    DAY_TIME = IdSpec(20, "Day of week & time of day", Access.RW)
+    DATE = IdSpec(21, "Date", Access.RW)
+    YEAR = IdSpec(22, "Year", Access.RW)
+    ROOM_SETPOINT_CH2 = IdSpec(23, "Room setpoint CH2", Access.W, "f8.8", "°C")
     ROOM_TEMPERATURE = IdSpec(24, "Room temperature", Access.W, "f8.8", "°C")
     BOILER_WATER_TEMPERATURE = IdSpec(25, "Boiler water temperature", Access.R, "f8.8", "°C")
     DHW_TEMPERATURE = IdSpec(26, "DHW temperature", Access.R, "f8.8", "°C")
     OUTSIDE_TEMPERATURE = IdSpec(27, "Outside temperature", Access.R, "f8.8", "°C")
     RETURN_WATER_TEMPERATURE = IdSpec(28, "Return water temperature", Access.R, "f8.8", "°C")
+    SOLAR_STORAGE_TEMPERATURE = IdSpec(29, "Solar storage temperature", Access.R, "f8.8", "°C")
+    SOLAR_COLLECTOR_TEMPERATURE = IdSpec(30, "Solar collector temperature", Access.R, "f8.8", "°C")
     FLOW_TEMPERATURE_CH2 = IdSpec(31, "Flow temperature CH2", Access.R, "f8.8", "°C")
     DHW2_TEMPERATURE = IdSpec(32, "DHW2 temperature", Access.R, "f8.8", "°C")
     EXHAUST_TEMPERATURE = IdSpec(33, "Exhaust temperature", Access.R, "f8.8", "°C")
+    BOILER_HEAT_EXCHANGER_TEMPERATURE = IdSpec(34, "Boiler heat exchanger temperature", Access.R, "f8.8", "°C")
+    BOILER_FAN_SPEED = IdSpec(35, "Boiler fan speed (setpoint/actual)", Access.R)
+    FLAME_CURRENT = IdSpec(36, "Flame current", Access.R, "f8.8", "µA")
+    ROOM_TEMPERATURE_CH2 = IdSpec(37, "Room temperature CH2", Access.W, "f8.8", "°C")
+    RELATIVE_HUMIDITY = IdSpec(38, "Relative humidity", Access.RW, "f8.8", "%")
+    REMOTE_OVERRIDE_ROOM_SETPOINT_2 = IdSpec(39, "Remote override room setpoint 2", Access.R, "f8.8", "°C")
+    DHW_SETPOINT_BOUNDS = IdSpec(48, "DHW setpoint upper/lower bound", Access.R)
+    MAX_CH_SETPOINT_BOUNDS = IdSpec(49, "Max CH setpoint upper/lower bound", Access.R)
     DHW_SETPOINT = IdSpec(56, "DHW setpoint", Access.RW, "f8.8", "°C")
+    MAX_CH_WATER_SETPOINT = IdSpec(57, "Max CH water setpoint", Access.RW, "f8.8", "°C")
+    VENTILATION_STATUS = IdSpec(70, "Master status ventilation/heat-recovery", Access.R)
+    REL_VENTILATION_POSITION = IdSpec(71, "Relative ventilation position (Vset)", Access.W)
+    VENTILATION_ASF_FLAGS_OEM_FAULT_CODE = IdSpec(72, "ASF flags / OEM fault code (ventilation)", Access.R)
+    VENTILATION_OEM_DIAGNOSTIC_CODE = IdSpec(73, "OEM diagnostic code ventilation/heat-recovery", Access.R)
+    VENTILATION_CONFIGURATION = IdSpec(74, "Configuration ventilation/heat-recovery", Access.R)
+    VENTILATION_OT_VERSION = IdSpec(75, "OpenTherm version ventilation/heat-recovery", Access.R)
+    VENTILATION_PROD_VERSION = IdSpec(76, "Ventilation product version & type", Access.R)
+    REL_VENTILATION = IdSpec(77, "Relative ventilation", Access.R)
     REL_HUMIDITY_EXHAUST = IdSpec(78, "Relative humidity (exhaust)", Access.R)
     CO2_LEVEL = IdSpec(79, "CO2 level", Access.R)
     SUPPLY_INLET_TEMPERATURE = IdSpec(80, "Supply inlet temperature", Access.R, "f8.8", "°C")
@@ -64,7 +120,45 @@ class Ids(Enum):
     EXHAUST_OUTLET_TEMPERATURE = IdSpec(83, "Exhaust outlet temperature", Access.R, "f8.8", "°C")
     ACTUAL_EXHAUST_FAN_SPEED = IdSpec(84, "Actual exhaust fan speed", Access.R)
     ACTUAL_INLET_FAN_SPEED = IdSpec(85, "Actual inlet fan speed", Access.R)
+    VENTILATION_REMOTE_PARAM_FLAGS = IdSpec(86, "Remote-parameter flags ventilation/heat-recovery", Access.R)
+    NOMINAL_VENTILATION_VALUE = IdSpec(87, "Nominal ventilation value", Access.RW)
+    VENTILATION_NUM_TSPS = IdSpec(88, "Number of TSPs ventilation/heat-recovery", Access.R)
+    VENTILATION_TSP_ENTRY = IdSpec(89, "TSP index/value ventilation/heat-recovery", Access.RW)
+    VENTILATION_FAULT_BUFFER_SIZE = IdSpec(90, "Size of fault buffer ventilation/heat-recovery", Access.R)
+    VENTILATION_FHB_ENTRY = IdSpec(91, "FHB entry index/value ventilation/heat-recovery", Access.R)
+    BRAND_INDEX = IdSpec(93, "Brand index", Access.R)
+    BRAND_VERSION_INDEX = IdSpec(94, "Brand version index", Access.R)
+    BRAND_SERIAL_NUMBER_INDEX = IdSpec(95, "Brand serial number index", Access.R)
+    COOLING_OPERATION_HOURS = IdSpec(96, "Cooling operation hours", Access.RW)
+    POWER_CYCLES = IdSpec(97, "Power cycles", Access.RW)
+    TYPE_OF_SENSOR = IdSpec(98, "Type of sensor", Access.W)
+    REMOTE_OVERRIDE_OPERATING_MODE_HEATING = IdSpec(99, "Remote override operating mode heating", Access.RW)
+    REMOTE_OVERRIDE_ROOM_SETPOINT_FUNCTION = IdSpec(100, "Remote override room setpoint function", Access.R)
+    SOLAR_STORAGE_STATUS = IdSpec(101, "Solar storage status", Access.R)
+    SOLAR_STORAGE_FAULT_FLAGS = IdSpec(102, "Solar storage fault flags", Access.R)
+    SOLAR_STORAGE_CONFIGURATION = IdSpec(103, "Solar storage configuration", Access.R)
+    SOLAR_STORAGE_PROD_VERSION = IdSpec(104, "Solar storage product version & type", Access.R)
+    SOLAR_STORAGE_NUM_TSPS = IdSpec(105, "Number of TSPs solar storage", Access.R)
+    SOLAR_STORAGE_TSP_ENTRY = IdSpec(106, "TSP index/value solar storage", Access.RW)
+    SOLAR_STORAGE_FAULT_BUFFER_SIZE = IdSpec(107, "Size of fault buffer solar storage", Access.R)
+    SOLAR_STORAGE_FHB_ENTRY = IdSpec(108, "FHB entry index/value solar storage", Access.R)
+    ELECTRICITY_PRODUCER_STARTS = IdSpec(109, "Electricity producer starts", Access.RW)
+    ELECTRICITY_PRODUCER_HOURS = IdSpec(110, "Electricity producer hours", Access.RW)
+    ELECTRICITY_PRODUCTION = IdSpec(111, "Electricity production", Access.R)
+    CUMULATIVE_ELECTRICITY_PRODUCTION = IdSpec(112, "Cumulative electricity production", Access.RW)
+    UNSUCCESSFUL_BURNER_STARTS = IdSpec(113, "Number of un-successful burner starts", Access.RW)
+    FLAME_SIGNAL_TOO_LOW_COUNT = IdSpec(114, "Number of times flame signal was too low", Access.RW)
+    OEM_DIAGNOSTIC_CODE = IdSpec(115, "OEM diagnostic code", Access.R)
+    SUCCESSFUL_BURNER_STARTS = IdSpec(116, "Successful burner starts", Access.RW)
+    CH_PUMP_STARTS = IdSpec(117, "CH pump starts", Access.RW)
+    DHW_PUMP_VALVE_STARTS = IdSpec(118, "DHW pump/valve starts", Access.RW)
+    DHW_BURNER_STARTS = IdSpec(119, "DHW burner starts", Access.RW)
+    BURNER_OPERATION_HOURS = IdSpec(120, "Burner operation hours", Access.RW)
+    CH_PUMP_OPERATION_HOURS = IdSpec(121, "CH pump operation hours", Access.RW)
+    DHW_PUMP_VALVE_OPERATION_HOURS = IdSpec(122, "DHW pump/valve operation hours", Access.RW)
+    DHW_BURNER_OPERATION_HOURS = IdSpec(123, "DHW burner operation hours", Access.RW)
     MASTER_OT_VERSION = IdSpec(124, "OpenTherm version master", Access.W)
+    SLAVE_OT_VERSION = IdSpec(125, "OpenTherm version slave", Access.R)
     MASTER_PROD_VERSION = IdSpec(126, "Master product version & type", Access.W)
     SLAVE_PROD_VERSION = IdSpec(127, "Slave product version & type", Access.W)
 
@@ -80,13 +174,11 @@ class Ids(Enum):
         return self.name
 
     def get_data_string(self, value: int):
-        s: str = ""
-
         if self.spec.data_type == "f8.8":
-            s = f"{(value >> 8) + (value & 0xFF) / 256:.1f}"
+            s = f"{decode_f8_8(value):.1f}"
         else:
             return f"{value:04X}"
-        
+
         if self.spec.unit:
             s += f" {self.spec.unit}"
         return s
@@ -94,75 +186,47 @@ class Ids(Enum):
 _ID_LOOKUP: dict[int, Ids] = {member.id: member for member in Ids}
 
 
-IDNAMES: dict[int, str] = {
-    4: "Remote request",
-    7: "Cooling control signal",
-    8: "Control setpoint 2 (TsetCH2)",
-    11: "TSP index/value",
-    13: "FHB entry index/value",
-    14: "Maximum relative modulation level setting",
-    20: "Day of week & time of day",
-    21: "Date",
-    22: "Year",
-    23: "Room setpoint CH2",
-    29: "Solar storage temperature",
-    30: "Solar collector temperature",
-    34: "Boiler heat exchanger temperature",
-    35: "Boiler fan speed (setpoint/actual)",
-    36: "Flame current",
-    37: "Room temperature CH2",
-    38: "Relative humidity",
-    39: "Remote override room setpoint 2",
-    48: "DHW setpoint upper/lower bound",
-    49: "Max CH setpoint upper/lower bound",
-    57: "Max CH water setpoint",
-    70: "Master status ventilation/heat-recovery",
-    71: "Relative ventilation position (Vset)",
-    72: "ASF flags / OEM fault code (ventilation)",
-    73: "OEM diagnostic code ventilation/heat-recovery",
-    74: "Configuration ventilation/heat-recovery",
-    75: "OpenTherm version ventilation/heat-recovery",
-    76: "Ventilation product version & type",
-    77: "Relative ventilation",
-    86: "Remote-parameter flags ventilation/heat-recovery",
-    87: "Nominal ventilation value",
-    88: "Number of TSPs ventilation/heat-recovery",
-    89: "TSP index/value ventilation/heat-recovery",
-    90: "Size of fault buffer ventilation/heat-recovery",
-    91: "FHB entry index/value ventilation/heat-recovery",
-    93: "Brand index",
-    94: "Brand version index",
-    95: "Brand serial number index",
-    96: "Cooling operation hours",
-    97: "Power cycles",
-    98: "Type of sensor",
-    99: "Remote override operating mode heating",
-    100: "Remote override room setpoint function",
-    101: "Solar storage status",
-    102: "Solar storage fault flags",
-    103: "Solar storage configuration",
-    104: "Solar storage product version & type",
-    105: "Number of TSPs solar storage",
-    106: "TSP index/value solar storage",
-    107: "Size of fault buffer solar storage",
-    108: "FHB entry index/value solar storage",
-    109: "Electricity producer starts",
-    110: "Electricity producer hours",
-    111: "Electricity production",
-    112: "Cumulative electricity production",
-    113: "Number of un-successful burner starts",
-    114: "Number of times flame signal was too low",
-    115: "OEM diagnostic code",
-    116: "Successful burner starts",
-    117: "CH pump starts",
-    118: "DHW pump/valve starts",
-    119: "DHW burner starts",
-    120: "Burner operation hours",
-    121: "CH pump operation hours",
-    122: "DHW pump/valve operation hours",
-    123: "DHW burner operation hours",
-    125: "OpenTherm version slave",
-}
+def print_message(source: str, mt: MessageTypes, msg_id: Ids | int | None, data: int) -> None:
+    if isinstance(msg_id, Ids):
+        data_str = msg_id.get_data_string(data)
+    else:
+        data_str = f"{data:04X}"
+    print(f"{source} {str(mt):16} ID: {msg_id}, data: {data_str}")
+
+
+def send(
+    sock: socket.socket,
+    direction: str,
+    mt: MessageTypes,
+    msg_id: Ids | int,
+    data: int,
+) -> None:
+    raw_id = msg_id if isinstance(msg_id, int) else msg_id.id
+    payload = ((mt & 0x7) << 28) | ((raw_id & 0xFFF) << 16) | (data & 0xFFFF)
+    ones = payload.bit_count()
+    parity = ones & 1
+    word = (parity << 31) | payload
+    text = f"{direction}{word:08X}\n"
+    sock.sendall(text.encode("utf-8"))
+    print_message(direction, mt, msg_id, data)
+
+
+def parse_line(raw_line: bytes) -> tuple[str, int, MessageTypes, int, Ids | int, int] | None:
+    text = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+    if len(text) < 2:
+        return None
+    source = text[0]
+    try:
+        word = int(text[1:], 16)
+    except ValueError:
+        return None
+
+    mt = MessageTypes((word >> 28) & 0x07)
+    raw_id = (word >> 16) & 0xFF
+    found = Ids.from_id(raw_id)
+    msg_id: Ids | int = found if found is not None else raw_id
+    data = word & 0xFFFF
+    return source, word, mt, raw_id, msg_id, data
 
 def decode_f8_8(raw_data: int) -> float:
     """Wandelt 16-Bit OpenTherm f8.8 (signed fixed-point) in float um."""

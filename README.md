@@ -227,6 +227,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **De Dietrich** MCR 24 Home
 * **De Dietrich** MPX 24/29 MI Compact
 * **Domusa** BioClass HM 16 (Pellet)
+* **ELCO** Thision 17C (Siemens LMU)
 * **Elco** Trigon S 
 * **Hoval** TopGas
 * **Ideal** Logic Max combi
