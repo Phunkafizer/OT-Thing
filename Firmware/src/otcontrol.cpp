@@ -628,7 +628,6 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
     case OTMODE_MASTER_SLAVE: {
         unsigned long resp = OpenTherm::buildResponse(OpenThermMessageType::UNKNOWN_DATA_ID, id, 0x0000);
         slave.onReceive('S', msg);
-        otval = OTValue::getSlaveValue(id);
 
         switch (mt) {
         case OpenThermMessageType::READ_DATA: {
@@ -693,6 +692,7 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
 
             case Status: {
                 // respond with masterstatus from roomunit and slavestatus from boiler
+                otval = OTValue::getSlaveValue(id);
                 uint16_t data = (msg & 0xFF00) | (otval->getValue() & 0x00FF);
                 resp = OpenTherm::buildResponse(otval->getLastMsgResult(), id, data);
                 chcontrol[0].ovrdOn.value = (msg & (1<<OTValueMasterStatus::BIT_CH_ENABLE)) != 0;
@@ -752,6 +752,7 @@ void OTControl::OnRxSlave(const unsigned long msg, const OpenThermResponseStatus
                 break;
 
             default:
+                otval = OTValue::getSlaveValue(id);
                 if (otval != nullptr) {
                     if (otval->hasReply())
                         resp = OpenTherm::buildResponse(otval->getLastMsgResult(), id, otval->getValue());
