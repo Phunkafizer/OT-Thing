@@ -3,6 +3,7 @@
 #include <devstatus.h>
 #include "portal.h"
 #include "sensors.h"
+#include "bthome.h"
 #include "auxInput.h"
 #include "otcontrol.h"
 #include "util.h"

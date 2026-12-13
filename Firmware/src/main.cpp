@@ -9,6 +9,7 @@
 #include "devconfig.h"
 #include "command.h"
 #include "sensors.h"
+#include "bthome.h"
 #include "HADiscLocal.h"
 #include "main.h"
 #include "util.h"

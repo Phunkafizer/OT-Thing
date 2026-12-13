@@ -4,6 +4,7 @@
 #include "mqtt.h"
 #include "otcontrol.h"
 #include "sensors.h"
+#include "bthome.h"
 #include "auxInput.h"
 #include <NimBLEDevice.h>
 

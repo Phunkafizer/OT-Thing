@@ -239,6 +239,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **Lamborghini** IX Condens 25 C
 * **Logic** Max C24IE
 * **MHG**
+* **ProCon** Streamline 25H/HE
 * **Remeha** Elga Ace
 * **Remeha** Tzerra 28c
 * **Remeha** Tzerra Ace
