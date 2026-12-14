@@ -67,14 +67,15 @@ void LedRgb::begin() {
     rmtInit(GPIO_RMT_TX, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, RMT_FREQ_HZ);
     rmtSetEOT(GPIO_RMT_TX, 0); // idle level low
 
-    pixels[0].set(0, 0, 0);
-    pixels[1].set(0, 0, 0);
-    pixels[2].set(0, 0, 0);
+    for (int i=0; i<NUM_LEDS; i++)
+        pixels[i].set(0, 0, 0);
+    show();
 }
 
 void LedRgb::loop() {
-    for (int i=0; i < NUM_LEDS; ++i) {
-        if (millis() > pixels[i].last + 100)
+    // Only the OT pixels are pulsed; the status pixel keeps its state
+    for (int i : {LED_OT_MASTER, LED_OT_SLAVE}) {
+        if (millis() > pixels[i].last + 50)
             pixels[i].set(0, 0, 0);
     }
     show();
@@ -86,7 +87,7 @@ void LedRgb::show() {
 
     for (int i = 0; i < NUM_LEDS; ++i) {
         // Farbe in ein 24-Bit-Format packen (hier GRB)
-        uint32_t color = (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b;
+        uint32_t color = (pixels[i].g << 16) | (pixels[i].r << 8) | pixels[i].b;
         
         for (int j = 0; j < 24; ++j) {
             bool is_high = (color & 0x800000) != 0;
@@ -112,36 +113,30 @@ void LedRgb::show() {
 }
 
 void LedRgb::otMasterTx() {
-    pixels[0].set(200, 0, 0);
-    pixels[0].last = millis();
+    pixels[LED_OT_MASTER].set(200, 0, 0);
+    pixels[LED_OT_MASTER].last = millis();
     show();
 }
 
 void LedRgb::otMasterRx() {
-    if (!hasSlave) {
-        pixels[0].set(0, 200, 0);
-        pixels[0].last = millis();
-    }
+    pixels[LED_OT_MASTER].set(0, 200, 0);
+    pixels[LED_OT_MASTER].last = millis();
     show();
 }
 
 void LedRgb::otSlaveTx() {
-    if (hasSlave) {
-        pixels[1].set(200, 0, 0);
-        pixels[1].last = millis();
-    }
+    pixels[LED_OT_SLAVE].set(200, 0, 0);
+    pixels[LED_OT_SLAVE].last = millis();
     show();
 }
 
 void LedRgb::otSlaveRx() {
-    if (hasSlave) {
-        pixels[1].set(0, 200, 0);
-        pixels[1].last = millis();
-    }
+    pixels[LED_OT_SLAVE].set(0, 200, 0);
+    pixels[LED_OT_SLAVE].last = millis();
     show();
 }
 
 void LedRgb::setStatusLed(const bool on) {
-    pixels[2].set(0, 0, on ? 200 : 0);
+    pixels[LED_STATUS].set(0, on ? 200 : 0, 0);
     show();
 }

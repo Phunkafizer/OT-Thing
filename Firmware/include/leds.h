@@ -44,6 +44,12 @@ private:
     static constexpr uint32_t T0L = 2000;
     static constexpr uint32_t T1H = 1200;
     static constexpr uint32_t T1L = 1300;
+    enum LedIds: uint8_t {
+        LED_STATUS = 3,
+        LED_OT_MASTER = 2,
+        LED_OT_SLAVE = 1,
+        LED_X = 0
+    };
     struct Pixel {
         uint32_t last;
         uint8_t r;
