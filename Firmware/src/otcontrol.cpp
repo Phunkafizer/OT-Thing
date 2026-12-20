@@ -167,12 +167,7 @@ void OTControl::slavePinIrq() {
 }
 
 uint16_t OTControl::tmpToData(const double tmpf) {
-    if (tmpf > 100)
-        return 100<<8;
-    if (tmpf < -100)
-        return - (int) (100<<8);
-    
-    return (int16_t) (tmpf * 256);
+    return temperatureToOtData(tmpf);
 }
 
 void OTControl::setOTMode(const OTMode mode) {

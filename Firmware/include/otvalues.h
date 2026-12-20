@@ -256,6 +256,7 @@ public:
     OTValueStatus();
     bool getChActive(const uint8_t channel) const;
     bool getFlame() const;
+    bool getFault() const;
     bool getDhwActive() const;
     bool getCoolingActive() const;
 private:

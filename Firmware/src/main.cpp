@@ -18,6 +18,7 @@
 #include "netw.h"
 #include "StatusLed.h"
 #include "leds.h"
+#include "oled.h"
 
 #ifdef DEBUG
     #include <ArduinoOTA.h>
@@ -58,7 +59,6 @@ bool readHWVersion(uint8_t &hwMajor, uint8_t &hwMinor) {
 
 void setup() {
     pinMode(GPIO_CONFIG_BUTTON, INPUT);
-    pinMode(GPIO_BOOT_BUTTON, INPUT_PULLUP);
     pinMode(GPIO_BYPASS_RELAY, INPUT_PULLUP);
 
     uint16_t hwv = 0x0000;
@@ -74,10 +74,13 @@ void setup() {
 
     if (hwv >= 0x0300) {
         leds = new LedRgb();
+        oled.begin();
     }
-    else
+    else {
         leds = new LedDiscrete();
-    
+        pinMode(GPIO_BOOT_BUTTON, INPUT_PULLUP);
+    }   
+
     leds->begin();
     statusLed.begin();
 
@@ -117,7 +120,7 @@ void loop() {
     if (digitalRead(GPIO_CONFIG_BUTTON) == 0) {
         if ((now - btnDown) > 10000) {
             statusLed.end();
-            setLedStatus(true);
+            leds->setStatusLed(true);
             devconfig.remove();
             netw.end();
             WiFi.persistent(true);
@@ -137,12 +140,13 @@ void loop() {
 
     static bool oldBootButtonState = false;
 
-    if (oldBootButtonState != (digitalRead(GPIO_BOOT_BUTTON) == 0)) {
+    if (!oled.isPresent() && (oldBootButtonState != (digitalRead(GPIO_BOOT_BUTTON) == 0))) {
         netw.startWps();
         oldBootButtonState = digitalRead(GPIO_BOOT_BUTTON) == 0;
     }
 
     leds->loop();
+    oled.loop();
 
 #ifdef DEBUG
     ArduinoOTA.handle();

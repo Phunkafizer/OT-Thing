@@ -47,3 +47,12 @@ void publishMdnsServices() {
 double round10(const double d) {
     return round(d * 10.0) / 10.0;
 }
+
+uint16_t temperatureToOtData(const double temp) {
+    if (temp > 100)
+        return 100 << 8;
+    if (temp < -100)
+        return -(100 << 8);
+
+    return static_cast<int16_t>(temp * 256);
+}

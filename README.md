@@ -35,6 +35,7 @@ OTthing is a versatile OpenTherm gateway that connects your heating system to th
 * **Time Program**: Built-in scheduling for automatic heating setpoint changes
 * **Heating Curve Control**: Outdoor-compensated flow temperature control with configurable curve parameters
 * **Flow & Setpoint Management**: Fine-grained control for CH temperature targets, modes, and operating limits
+  - With automatic room setpoint source selection, a room thermostat echoing the external override keeps that override active. A different thermostat setpoint takes control again; echoes are compared using the rounded, OpenTherm-encoded override.
 * **Raw OpenTherm Tools**: Direct read/write request endpoint for diagnostics and advanced integrations
 * **Real-Time Telemetry**: Live updates via WebSocket for logs and status changes
 * **REST API**: Full HTTP interface for status, configuration, control commands, and topic discovery

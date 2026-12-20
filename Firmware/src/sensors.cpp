@@ -177,6 +177,15 @@ void AutoSensor::set(const double val, const Source src, const Source lastSrc, c
 
 void AutoSensor::set(const double val, const Source src, const Source lastSrc) {
     if ((this->src == SOURCE_AUTO) && (src != SOURCE_NA)) {
+        if (src == SOURCE_OT && setFlag && isNotOtSourced()) {
+            double overrideTemp;
+            if (get(overrideTemp) &&
+                temperatureToOtData(overrideTemp) == temperatureToOtData(val)) {
+                // Cache the override echo without handing control back to the room unit.
+                values[src] = val;
+                return;
+            }
+        }
         if (val != values[src]) {
             Source tmp = lastSrc;
             if (tmp == SOURCE_NA)

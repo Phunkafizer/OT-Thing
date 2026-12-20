@@ -3,6 +3,8 @@
 #define GPIO_CONFIG_BUTTON 0
 #define GPIO_BOOT_BUTTON 9
 #define GPIO_STATUS_LED 8
+#define GPIO_I2C_SDA 8
+#define GPIO_I2C_SCL 9
 #define GPIO_OTRED_LED 2
 #define GPIO_OTGREEN_LED 21
 #define GPIO_RMT_TX 21

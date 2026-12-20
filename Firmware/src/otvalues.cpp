@@ -754,6 +754,10 @@ bool OTValueStatus::getFlame() const {
     return isSet() ? ((value & (1<<BIT_FLAME)) != 0) : false;
 }
 
+bool OTValueStatus::getFault() const {
+    return isSet() ? ((value & (1<<BIT_FAULT)) != 0) : false;
+}
+
 bool OTValueStatus::getDhwActive() const {
     return isSet() ? ((value & (1<<BIT_DHW_MODE)) != 0) : false;
 }
