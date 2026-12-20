@@ -6,12 +6,12 @@ Firmware for round 240×240 ESP32-S3 rotary touch displays acting as a wireless 
 
 | Environment | Hardware | Display / Touch | Extras |
 |---|---|---|---|
-| `crowpanel_128` | **Elecrow CrowPanel 1.28" Rotary Display** | GC9A01 240×240 / CST816D | 8 MB PSRAM, 5× WS2812 ambient LEDs |
+| `crowpanel_128` | **Elecrow CrowPanel 1.28" Rotary Display** | GC9A01 240×240 / CST816D | 8 MB PSRAM, 5× WS2812 ambient LEDs (flame chase speeds up with boiler modulation) |
 | `m5stack_dial` | **M5Stack Dial** (StampS3) | GC9A01 240×240 / FT3267 | Piezo buzzer click feedback, battery power-hold |
 
 ## Screens & Features
 
-- **Thermostat (HC1 / HC2)**: 270° temperature arc, rotary knob setpoint adjustment in 0.5 °C steps (debounced `/set?roomSetpoint1=...`), room actual & outside temperature, flame/fault icons, tappable `HC1`/`HC2` circuit badge and `AUTO` / `HEAT` / `OFF` mode pill.
+- **Thermostat (HC1 / HC2)**: 270° temperature arc, rotary knob setpoint adjustment in 0.5 °C steps (debounced `/set?roomSetpoint1=...`), available room actual and/or outside temperature, flame/fault icons, tappable `HC1`/`HC2` circuit badge and `AUTO` / `HEAT` / `OFF` mode pill. If neither temperature is available, `No temp data` is shown.
 - **Hot Water (DHW)**: Rotary setpoint adjustment (`30–65 °C`), tank actual temperature and mode toggle.
 - **Boiler Status**: Modulation ring (`0–100 %`), Flow, Return, Pressure, and status pills (`FLM`, `HEAT`, `DHW`/`ERR!`).
 - **Metrics (Dynamic)**: Scroll with the rotary knob (or tap top/bottom) through all live values reported by your boiler and OTThing — DHW flow rate, exhaust/heat-exchanger temperatures, flame current & duty/cycle stats, boiler/supply/exhaust fan RPM, ventilation/CO2/humidity, operating hours, burner/pump starts, plus dynamic 1-Wire and BLE sensors. Only fields actually present in `/status` are shown.

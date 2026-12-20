@@ -300,6 +300,13 @@ bool OTClient::pollStatus() {
             addFloat(slave["dhw_t2"],               "DHW Temp 2",      "%.1f C",    C_CYAN);
             addFloat(slave["boiler_heat_ex_t"],     "Heat Exchanger",  "%.1f C",    C_ORANGE);
             addFloat(slave["exhaust_t"],            "Exhaust Temp",    "%.1f C",    C_AMBER);
+            addFloat(slave["tr_override"],          "Room Override",   "%.1f C",    C_GREEN);
+            addFloat(slave["tr_override2"],         "Room Override 2", "%.1f C",    C_GREEN);
+            if (!doc["outsideTemp"]["current"].isNull()) {
+                addFloat(doc["outsideTemp"]["current"], "Outside Temp", "%.1f C", C_CYAN);
+            } else {
+                addFloat(slave["outside_t"],         "Outside Temp",   "%.1f C",    C_CYAN);
+            }
             addFloat(slave["ch_pressure"],          "CH Pressure",     "%.2f bar",  C_TEXT);
             addFloat(slave["rel_mod"],              "Modulation",      "%.1f %%",   C_AMBER);
             addFloat(slave["flame_current"],        "Flame Current",   "%.1f uA",   C_ORANGE);
@@ -308,6 +315,10 @@ bool OTClient::pollStatus() {
             if (!fs.isNull()) {
                 addFloat(fs["duty"],                "Flame Duty",      "%.1f %%",   C_AMBER);
                 addFloat(fs["freq"],                "Flame Cycles/h",  "%.1f /h",   C_AMBER);
+                addFloat(fs["currentOnTime"],       "Flame On Now",    "%.1f min",  C_GREEN);
+                addFloat(fs["currentOffTime"],      "Flame Off Now",   "%.1f min",  C_CYAN);
+                addFloat(fs["lastOnTime"],          "Last Flame On",   "%.1f min",  C_GREEN);
+                addFloat(fs["lastOffTime"],         "Last Flame Off",  "%.1f min",  C_CYAN);
                 addFloat(fs["onTime"],              "Avg On Time",     "%.1f min",  C_GREEN);
                 addFloat(fs["offTime"],             "Avg Off Time",    "%.1f min",  C_CYAN);
             }

@@ -93,13 +93,13 @@ void setup() {
     otClient.setTarget(appConfig.otHost, appConfig.otPort, appConfig.otPassword);
 
     ui.begin(&display, &appConfig, &ambientLeds);
-    webSetup.begin(&appConfig);
 
     if (configStore.hasWifiCredentials(appConfig)) {
         startWifiSta();
     } else {
         webSetup.startApMode();
     }
+    webSetup.begin(&appConfig);
 
     lastActivityMs = millis();
 

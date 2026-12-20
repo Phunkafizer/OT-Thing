@@ -50,7 +50,7 @@ struct MetricItem {
     uint32_t color;
 };
 
-static constexpr uint8_t MAX_METRICS = 48;
+static constexpr uint8_t MAX_METRICS = 64;
 
 struct OTStatus {
     bool online = false;

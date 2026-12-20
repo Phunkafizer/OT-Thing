@@ -16,6 +16,14 @@ static constexpr uint32_t COL_RED         = 0xF43F5E;
 static constexpr uint32_t COL_PURPLE      = 0xA855F7;
 
 static constexpr uint32_t SETPOINT_DEBOUNCE_MS = 450;
+static constexpr uint32_t SETPOINT_CONFIRM_TIMEOUT_MS = 10000;
+
+static uint32_t blendColor(const uint32_t foreground, const uint32_t background, const uint8_t amount) {
+    uint32_t r = ((((foreground >> 16) & 0xFF) * amount) + (((background >> 16) & 0xFF) * (100 - amount))) / 100;
+    uint32_t g = ((((foreground >> 8) & 0xFF) * amount) + (((background >> 8) & 0xFF) * (100 - amount))) / 100;
+    uint32_t b = (((foreground & 0xFF) * amount) + ((background & 0xFF) * (100 - amount))) / 100;
+    return (r << 16) | (g << 8) | b;
+}
 
 void RemoteUI::begin(PanelDisplay *display, AppConfig *cfg, AmbientLeds *leds) {
     _display = display;
@@ -132,7 +140,14 @@ void RemoteUI::onEncoderDelta(int32_t delta) {
     switch (_screen) {
         case ScreenId::THERMOSTAT: {
             uint8_t ch = _cfg->activeCircuit;
-            if (!_roomEditPending) {
+            if (_roomEditCircuit != ch && (_roomEditPending || _roomEditAwaitingStatus)) {
+                if (_roomEditPending) {
+                    flushPendingEdits(true);
+                }
+                _roomEditAwaitingStatus = false;
+            }
+            if (!_roomEditPending && !_roomEditAwaitingStatus) {
+                _roomEditCircuit = ch;
                 _roomEditValue = _lastStatus.hc[ch].roomSetpoint;
                 if (isnan(_roomEditValue) || _roomEditValue < 5.0f || _roomEditValue > 30.0f) {
                     _roomEditValue = 21.0f;
@@ -150,7 +165,7 @@ void RemoteUI::onEncoderDelta(int32_t delta) {
             break;
         }
         case ScreenId::DHW: {
-            if (!_dhwEditPending) {
+            if (!_dhwEditPending && !_dhwEditAwaitingStatus) {
                 _dhwEditValue = _lastStatus.dhw.setpoint;
                 if (isnan(_dhwEditValue) || _dhwEditValue < 30.0f || _dhwEditValue > 65.0f) {
                     _dhwEditValue = 50.0f;
@@ -163,6 +178,38 @@ void RemoteUI::onEncoderDelta(int32_t delta) {
 
             if (_leds) {
                 uint32_t c = tempToColor(_dhwEditValue, 35.0f, 60.0f);
+                _leds->flashFeedback((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 400);
+            }
+            break;
+        }
+        case ScreenId::FLOW_SETPOINT: {
+            uint8_t ch = _cfg->activeCircuit;
+            const HeaterCircuitStatus &hc = _lastStatus.hc[ch];
+            if (hc.ctrlMode != "heat") {
+                showToast("Set mode to HEAT first");
+                break;
+            }
+            if (!hc.valid || !isfinite(hc.flowSetpoint)) {
+                showToast("No flow setpoint available");
+                break;
+            }
+            if (_flowEditCircuit != ch && (_flowEditPending || _flowEditAwaitingStatus)) {
+                if (_flowEditPending) {
+                    flushPendingEdits(true);
+                }
+                _flowEditAwaitingStatus = false;
+            }
+            if (!_flowEditPending && !_flowEditAwaitingStatus) {
+                _flowEditCircuit = ch;
+                _flowEditValue = hc.flowSetpoint;
+            }
+            _flowEditValue = roundf((_flowEditValue + delta * 0.5f) * 2.0f) / 2.0f;
+            _flowEditValue = max(20.0f, _flowEditValue);
+            _flowEditPending = true;
+            _flowEditLastMs = millis();
+
+            if (_leds) {
+                uint32_t c = tempToColor(_flowEditValue, 30.0f, 65.0f);
                 _leds->flashFeedback((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 400);
             }
             break;
@@ -188,78 +235,184 @@ void RemoteUI::onEncoderDelta(int32_t delta) {
 }
 
 void RemoteUI::onButtonEvent(ButtonEvent ev) {
-    if (ev == ButtonEvent::SHORT_PRESS) {
-        if (_screen == ScreenId::ACTIONS) {
+    if (ev != ButtonEvent::SHORT_PRESS) {
+        return;
+    }
+
+    switch (_screen) {
+        case ScreenId::THERMOSTAT:
+        case ScreenId::FLOW_SETPOINT:
+            cycleChMode();
+            break;
+        case ScreenId::DHW:
+            cycleDhwMode();
+            break;
+        case ScreenId::ACTIONS:
             executeQuickAction(_selectedAction);
-        } else {
+            break;
+        default:
             nextScreen(1);
-        }
+            break;
     }
 }
 
 void RemoteUI::onTouchEvent(const TouchEvent &ev) {
-    switch (ev.type) {
-        case TouchEventType::SWIPE_LEFT:
-            nextScreen(1);
-            return;
-        case TouchEventType::SWIPE_RIGHT:
-            nextScreen(-1);
-            return;
-        case TouchEventType::TAP:
-            break;
-        default:
-            return;
-    }
-
-    if (_screen == ScreenId::THERMOSTAT) {
-        if (ev.y >= 175) {
-            cycleChMode();
-        } else if (ev.y <= 68 && ev.x >= 70 && ev.x <= 170) {
-            toggleCircuit();
-        }
-    } else if (_screen == ScreenId::DHW) {
-        if (ev.y >= 175) {
-            cycleDhwMode();
-        }
-    } else if (_screen == ScreenId::METRICS) {
-        int count = (int)_lastStatus.metricCount;
-        if (count > 0) {
-            if (ev.y < 100) {
-                _selectedMetric = (_selectedMetric - 1 + count) % count;
-            } else if (ev.y > 140) {
-                _selectedMetric = (_selectedMetric + 1) % count;
-            }
-        }
-    } else if (_screen == ScreenId::ACTIONS) {
-        // 4 stacked rows from y=52..196 (36px each)
-        if (ev.y >= 52 && ev.y < 196) {
-            uint8_t idx = (uint8_t)((ev.y - 52) / 36);
-            if (idx < 4) {
-                _selectedAction = idx;
-                executeQuickAction(idx);
-            }
-        }
+    if (ev.type == TouchEventType::SWIPE_LEFT) {
+        nextScreen(1);
+    } else if (ev.type == TouchEventType::SWIPE_RIGHT) {
+        nextScreen(-1);
     }
 }
 
 void RemoteUI::flushPendingEdits(bool forceNow) {
     uint32_t now = millis();
     if (_roomEditPending && (forceNow || (now - _roomEditLastMs) >= SETPOINT_DEBOUNCE_MS)) {
-        _roomEditPending = false;
-        uint8_t ch = _cfg->activeCircuit;
-        const char *key = (ch == 0) ? "roomSetpoint1" : "roomSetpoint2";
+        const char *key = (_roomEditCircuit == 0) ? "roomSetpoint1" : "roomSetpoint2";
         char buf[12];
         snprintf(buf, sizeof(buf), "%.1f", _roomEditValue);
-        otClient.queueSet(key, String(buf));
-        showToast("HC" + String(ch + 1) + " Set " + String(buf) + " C");
+        if (otClient.queueSet(key, String(buf))) {
+            _roomEditPending = false;
+            _roomEditAwaitingStatus = true;
+            _roomEditSentMs = now;
+            showToast("HC" + String(_roomEditCircuit + 1) + " Set " + String(buf) + " C");
+        } else {
+            _roomEditPending = false;
+            _roomEditAwaitingStatus = false;
+            showToast("HC" + String(_roomEditCircuit + 1) + " Set failed");
+        }
     }
 
     if (_dhwEditPending && (forceNow || (now - _dhwEditLastMs) >= SETPOINT_DEBOUNCE_MS)) {
-        _dhwEditPending = false;
         char buf[12];
         snprintf(buf, sizeof(buf), "%.1f", _dhwEditValue);
-        otClient.queueSet("dhwSetTemp", String(buf));
-        showToast("DHW Set " + String((int)roundf(_dhwEditValue)) + " C");
+        if (otClient.queueSet("dhwSetTemp", String(buf))) {
+            _dhwEditPending = false;
+            _dhwEditAwaitingStatus = true;
+            _dhwEditSentMs = now;
+            showToast("DHW Set " + String((int)roundf(_dhwEditValue)) + " C");
+        } else {
+            _dhwEditPending = false;
+            _dhwEditAwaitingStatus = false;
+            showToast("DHW Set failed");
+        }
+    }
+
+    if (_flowEditPending && (forceNow || (now - _flowEditLastMs) >= SETPOINT_DEBOUNCE_MS)) {
+        const char *key = (_flowEditCircuit == 0) ? "chSetTemp1" : "chSetTemp2";
+        char buf[12];
+        snprintf(buf, sizeof(buf), "%.1f", _flowEditValue);
+        if (otClient.queueSet(key, String(buf))) {
+            _flowEditPending = false;
+            _flowEditAwaitingStatus = true;
+            _flowEditSentMs = now;
+            showToast("HC" + String(_flowEditCircuit + 1) + " Flow " + String(buf) + " C");
+        } else {
+            _flowEditPending = false;
+            _flowEditAwaitingStatus = false;
+            showToast("HC" + String(_flowEditCircuit + 1) + " Flow set failed");
+        }
+    }
+}
+
+void RemoteUI::recordMetricHistory(const OTStatus &status) {
+    if (!status.online || status.lastUpdateMs == 0 || status.lastUpdateMs == _lastMetricHistoryUpdateMs) {
+        return;
+    }
+    _lastMetricHistoryUpdateMs = status.lastUpdateMs;
+
+    for (uint8_t i = 0; i < status.metricCount; ++i) {
+        const MetricItem &metric = status.metrics[i];
+        char *end = nullptr;
+        float value = strtof(metric.value, &end);
+        if (end == metric.value || !isfinite(value)) {
+            continue;
+        }
+
+        MetricHistory *history = nullptr;
+        for (MetricHistory &entry : _metricHistory) {
+            if (entry.label[0] != '\0' && strcmp(entry.label, metric.label) == 0) {
+                history = &entry;
+                break;
+            }
+        }
+        if (!history) {
+            for (MetricHistory &entry : _metricHistory) {
+                if (entry.label[0] == '\0') {
+                    history = &entry;
+                    strlcpy(entry.label, metric.label, sizeof(entry.label));
+                    break;
+                }
+            }
+        }
+        if (!history) {
+            continue;
+        }
+
+        history->values[history->next] = value;
+        history->next = (history->next + 1) % METRIC_HISTORY_SAMPLES;
+        if (history->count < METRIC_HISTORY_SAMPLES) {
+            ++history->count;
+        }
+    }
+}
+
+const RemoteUI::MetricHistory *RemoteUI::findMetricHistory(const char *label) const {
+    for (const MetricHistory &entry : _metricHistory) {
+        if (entry.label[0] != '\0' && strcmp(entry.label, label) == 0) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+void RemoteUI::drawMetricHistory(const MetricHistory *history, const uint32_t color) {
+    if (!history || history->count < 2) {
+        return;
+    }
+
+    const uint8_t oldest = (history->next + METRIC_HISTORY_SAMPLES - history->count) % METRIC_HISTORY_SAMPLES;
+    float minValue = history->values[oldest];
+    float maxValue = minValue;
+    for (uint8_t i = 1; i < history->count; ++i) {
+        float value = history->values[(oldest + i) % METRIC_HISTORY_SAMPLES];
+        minValue = min(minValue, value);
+        maxValue = max(maxValue, value);
+    }
+
+    if (fabsf(maxValue - minValue) < 0.6f) {
+        float center = (maxValue + minValue) / 2.0f;
+        minValue = center - 0.3f;
+        maxValue = center + 0.3f;
+    } else {
+        float padding = (maxValue - minValue) * 0.12f;
+        minValue -= padding;
+        maxValue += padding;
+    }
+
+    constexpr int16_t left = 30;
+    constexpr int16_t right = 210;
+    constexpr int16_t top = 117;
+    constexpr int16_t bottom = 145;
+    const uint32_t areaColor = blendColor(color, COL_CARD, 14);
+    const uint32_t lineColor = blendColor(color, COL_CARD, 65);
+
+    auto pointFor = [&](const uint8_t index, int16_t &x, int16_t &y) {
+        const float value = history->values[(oldest + index) % METRIC_HISTORY_SAMPLES];
+        const float normalized = (value - minValue) / (maxValue - minValue);
+        x = left + (int16_t)((right - left) * index / (history->count - 1));
+        y = bottom - (int16_t)roundf(normalized * (bottom - top));
+    };
+
+    int16_t prevX, prevY;
+    pointFor(0, prevX, prevY);
+    for (uint8_t i = 1; i < history->count; ++i) {
+        int16_t x, y;
+        pointFor(i, x, y);
+        _canvas->fillTriangle(prevX, prevY, x, y, x, bottom, areaColor);
+        _canvas->fillTriangle(prevX, prevY, prevX, bottom, x, bottom, areaColor);
+        _canvas->drawLine(prevX, prevY, x, y, lineColor);
+        prevX = x;
+        prevY = y;
     }
 }
 
@@ -370,7 +523,8 @@ void RemoteUI::drawThermostatScreen(const OTStatus &st) {
     uint8_t ch = _cfg->activeCircuit;
     const HeaterCircuitStatus &hc = st.hc[ch];
 
-    float setpoint = _roomEditPending ? _roomEditValue : hc.roomSetpoint;
+    bool showLocalSetpoint = _roomEditCircuit == ch && (_roomEditPending || _roomEditAwaitingStatus);
+    float setpoint = showLocalSetpoint ? _roomEditValue : hc.roomSetpoint;
     if (isnan(setpoint)) setpoint = 21.0f;
 
     constexpr float MIN_T = 10.0f;
@@ -403,7 +557,7 @@ void RemoteUI::drawThermostatScreen(const OTStatus &st) {
         float rad = (START_ANG + SWEEP_ANG * norm) * DEG_TO_RAD;
         int16_t kx = 120 + (int16_t)roundf(cosf(rad) * 109.0f);
         int16_t ky = 120 + (int16_t)roundf(sinf(rad) * 109.0f);
-        _canvas->fillCircle(kx, ky, _roomEditPending ? 8 : 6, COL_TEXT);
+        _canvas->fillCircle(kx, ky, showLocalSetpoint ? 8 : 6, COL_TEXT);
         _canvas->fillCircle(kx, ky, 3, arcColor);
     }
 
@@ -435,7 +589,7 @@ void RemoteUI::drawThermostatScreen(const OTStatus &st) {
     snprintf(spBuf, sizeof(spBuf), "%.1f", setpoint);
     _canvas->setFont(&fonts::FreeSansBold24pt7b);
     _canvas->setTextDatum(middle_center);
-    _canvas->setTextColor(_roomEditPending ? arcColor : COL_TEXT);
+    _canvas->setTextColor(showLocalSetpoint ? arcColor : COL_TEXT);
     _canvas->drawString(spBuf, 114, 112);
 
     _canvas->setFont(&fonts::FreeSansBold12pt7b);
@@ -453,8 +607,10 @@ void RemoteUI::drawThermostatScreen(const OTStatus &st) {
         snprintf(infoBuf, sizeof(infoBuf), "Room %.1f C", hc.roomTemp);
     } else if (!st.online) {
         snprintf(infoBuf, sizeof(infoBuf), "%s", st.authFailed ? "Auth Error" : "OTThing offline");
+    } else if (!isnan(st.boiler.outsideTemp)) {
+        snprintf(infoBuf, sizeof(infoBuf), "Out %.1f C", st.boiler.outsideTemp);
     } else {
-        snprintf(infoBuf, sizeof(infoBuf), "Waiting for data...");
+        snprintf(infoBuf, sizeof(infoBuf), "No temp data");
     }
     _canvas->setTextColor(st.online ? COL_MUTED : COL_RED);
     _canvas->drawString(infoBuf, 120, 152);
@@ -469,7 +625,8 @@ void RemoteUI::drawThermostatScreen(const OTStatus &st) {
 }
 
 void RemoteUI::drawDhwScreen(const OTStatus &st) {
-    float setpoint = _dhwEditPending ? _dhwEditValue : st.dhw.setpoint;
+    bool showLocalSetpoint = _dhwEditPending || _dhwEditAwaitingStatus;
+    float setpoint = showLocalSetpoint ? _dhwEditValue : st.dhw.setpoint;
     if (isnan(setpoint)) setpoint = 50.0f;
 
     constexpr float MIN_T = 30.0f;
@@ -488,7 +645,7 @@ void RemoteUI::drawDhwScreen(const OTStatus &st) {
     float rad = (START_ANG + SWEEP_ANG * norm) * DEG_TO_RAD;
     int16_t kx = 120 + (int16_t)roundf(cosf(rad) * 109.0f);
     int16_t ky = 120 + (int16_t)roundf(sinf(rad) * 109.0f);
-    _canvas->fillCircle(kx, ky, _dhwEditPending ? 8 : 6, COL_TEXT);
+    _canvas->fillCircle(kx, ky, showLocalSetpoint ? 8 : 6, COL_TEXT);
     _canvas->fillCircle(kx, ky, 3, arcColor);
 
     // Header
@@ -503,7 +660,7 @@ void RemoteUI::drawDhwScreen(const OTStatus &st) {
     snprintf(spBuf, sizeof(spBuf), "%d", (int)roundf(setpoint));
     _canvas->setFont(&fonts::FreeSansBold24pt7b);
     _canvas->setTextDatum(middle_center);
-    _canvas->setTextColor(_dhwEditPending ? arcColor : COL_TEXT);
+    _canvas->setTextColor(showLocalSetpoint ? arcColor : COL_TEXT);
     _canvas->drawString(spBuf, 112, 112);
 
     _canvas->setFont(&fonts::FreeSansBold12pt7b);
@@ -525,6 +682,96 @@ void RemoteUI::drawDhwScreen(const OTStatus &st) {
     String modeLabel = st.dhw.ctrlMode;
     modeLabel.toUpperCase();
     drawModePill(modeLabel, modeToColor(st.dhw.ctrlMode), COL_BG);
+}
+
+void RemoteUI::drawFlowSetpointScreen(const OTStatus &st) {
+    uint8_t ch = _cfg->activeCircuit;
+    const HeaterCircuitStatus &hc = st.hc[ch];
+    bool showLocalSetpoint = _flowEditCircuit == ch && (_flowEditPending || _flowEditAwaitingStatus);
+    float flowSetpoint = showLocalSetpoint ? _flowEditValue : hc.flowSetpoint;
+    bool hasSetpoint = isfinite(flowSetpoint);
+    bool flowOff = hasSetpoint && flowSetpoint <= 0.0f;
+
+    constexpr float MIN_T = 20.0f;
+    constexpr float MAX_T = 90.0f;
+    constexpr float START_ANG = 135.0f;
+    constexpr float SWEEP_ANG = 270.0f;
+
+    _canvas->fillArc(120, 120, 116, 102, START_ANG, START_ANG + SWEEP_ANG, COL_TRACK);
+
+    float setpoint = hasSetpoint ? constrain(flowSetpoint, MIN_T, MAX_T) : MIN_T;
+    float norm = constrain((setpoint - MIN_T) / (MAX_T - MIN_T), 0.0f, 1.0f);
+    uint32_t arcColor = hasSetpoint && !flowOff ? tempToColor(setpoint, MIN_T, MAX_T) : COL_MUTED;
+    if (hasSetpoint && !flowOff && norm > 0.01f) {
+        _canvas->fillArc(120, 120, 116, 102, START_ANG, START_ANG + SWEEP_ANG * norm, arcColor);
+    }
+
+    if (isfinite(st.boiler.flowTemp)) {
+        float actualNorm = constrain((st.boiler.flowTemp - MIN_T) / (MAX_T - MIN_T), 0.0f, 1.0f);
+        float actualRad = (START_ANG + SWEEP_ANG * actualNorm) * DEG_TO_RAD;
+        int16_t tx = 120 + (int16_t)roundf(cosf(actualRad) * 109.0f);
+        int16_t ty = 120 + (int16_t)roundf(sinf(actualRad) * 109.0f);
+        _canvas->fillCircle(tx, ty, 5, COL_BG);
+        _canvas->fillCircle(tx, ty, 3, COL_TEXT);
+    }
+
+    _canvas->setFont(&fonts::Font2);
+    _canvas->setTextDatum(middle_center);
+    _canvas->setTextColor(COL_MUTED);
+    _canvas->drawString("FLOW SETPOINT", 120, 29);
+
+    _canvas->fillRoundRect(82, 37, 76, 22, 11, COL_CARD);
+    _canvas->setFont(&fonts::FreeSansBold9pt7b);
+    _canvas->setTextDatum(middle_center);
+    _canvas->setTextColor(COL_TEXT);
+    _canvas->drawString("HC" + String(ch + 1), 112, 48);
+    _canvas->fillCircle(146, 48, 4, st.online ? COL_GREEN : COL_RED);
+
+    drawFlameIcon(65, 62, st.boiler.flame);
+    if (st.boiler.fault) {
+        _canvas->fillCircle(175, 62, 7, COL_RED);
+        _canvas->setFont(&fonts::FreeSansBold9pt7b);
+        _canvas->setTextColor(COL_TEXT);
+        _canvas->drawString("!", 175, 62);
+    }
+
+    char setpointBuf[16];
+    if (!hasSetpoint) {
+        snprintf(setpointBuf, sizeof(setpointBuf), "--.-");
+    } else if (flowOff) {
+        snprintf(setpointBuf, sizeof(setpointBuf), "OFF");
+    } else {
+        snprintf(setpointBuf, sizeof(setpointBuf), "%.1f", flowSetpoint);
+    }
+    _canvas->setFont(&fonts::FreeSansBold24pt7b);
+    _canvas->setTextDatum(middle_center);
+    _canvas->setTextColor(showLocalSetpoint ? arcColor : (hasSetpoint && !flowOff ? arcColor : COL_MUTED));
+    _canvas->drawString(setpointBuf, 114, 112);
+
+    if (hasSetpoint && !flowOff) {
+        _canvas->setFont(&fonts::FreeSansBold12pt7b);
+        _canvas->setTextColor(COL_MUTED);
+        _canvas->drawString("C", 168, 104);
+        _canvas->drawCircle(159, 96, 3, COL_MUTED);
+    }
+
+    char actualBuf[32];
+    if (isfinite(st.boiler.flowTemp)) {
+        snprintf(actualBuf, sizeof(actualBuf), "Actual %.1f C", st.boiler.flowTemp);
+    } else {
+        snprintf(actualBuf, sizeof(actualBuf), "Actual --.- C");
+    }
+    _canvas->setFont(&fonts::FreeSans9pt7b);
+    _canvas->setTextDatum(middle_center);
+    _canvas->setTextColor(st.online ? COL_MUTED : COL_RED);
+    _canvas->drawString(actualBuf, 120, 152);
+
+    String modeLabel = hc.ctrlMode;
+    modeLabel.toUpperCase();
+    if (hc.suspended && hc.ctrlMode != "off") {
+        modeLabel = "PAUSED";
+    }
+    drawModePill(modeLabel, modeToColor(hc.ctrlMode), COL_BG);
 }
 
 void RemoteUI::drawBoilerScreen(const OTStatus &st) {
@@ -634,6 +881,7 @@ void RemoteUI::drawMetricsScreen(const OTStatus &st) {
     const MetricItem &cur = st.metrics[_selectedMetric];
     _canvas->fillRoundRect(22, 95, 196, 58, 14, COL_CARD);
     _canvas->drawRoundRect(22, 95, 196, 58, 14, cur.color);
+    drawMetricHistory(findMetricHistory(cur.label), cur.color);
     _canvas->setTextDatum(top_center);
     _canvas->setFont(&fonts::FreeSans9pt7b);
     _canvas->setTextColor(COL_MUTED);
@@ -736,9 +984,40 @@ void RemoteUI::drawInfoScreen(const OTStatus &st, bool wifiConnected, const Stri
 
 void RemoteUI::update(const OTStatus &status, bool apMode, bool wifiConnected, const String &ipStr) {
     _lastStatus = status;
+    recordMetricHistory(status);
+    uint32_t now = millis();
+    if (_roomEditAwaitingStatus && !_roomEditPending) {
+        float reported = status.hc[_roomEditCircuit].roomSetpoint;
+        if (status.online && status.hc[_roomEditCircuit].valid && isfinite(reported) &&
+            fabsf(reported - _roomEditValue) < 0.05f) {
+            _roomEditAwaitingStatus = false;
+        } else if (now - _roomEditSentMs >= SETPOINT_CONFIRM_TIMEOUT_MS) {
+            _roomEditAwaitingStatus = false;
+            showToast("HC" + String(_roomEditCircuit + 1) + " Set not confirmed");
+        }
+    }
+    if (_dhwEditAwaitingStatus && !_dhwEditPending) {
+        float reported = status.dhw.setpoint;
+        if (status.online && status.dhw.valid && isfinite(reported) &&
+            fabsf(reported - _dhwEditValue) < 0.05f) {
+            _dhwEditAwaitingStatus = false;
+        } else if (now - _dhwEditSentMs >= SETPOINT_CONFIRM_TIMEOUT_MS) {
+            _dhwEditAwaitingStatus = false;
+            showToast("DHW Set not confirmed");
+        }
+    }
+    if (_flowEditAwaitingStatus && !_flowEditPending) {
+        float reported = status.hc[_flowEditCircuit].flowSetpoint;
+        if (status.online && status.hc[_flowEditCircuit].valid && isfinite(reported) &&
+            fabsf(reported - _flowEditValue) < 0.05f) {
+            _flowEditAwaitingStatus = false;
+        } else if (now - _flowEditSentMs >= SETPOINT_CONFIRM_TIMEOUT_MS) {
+            _flowEditAwaitingStatus = false;
+            showToast("HC" + String(_flowEditCircuit + 1) + " Flow not confirmed");
+        }
+    }
     flushPendingEdits(false);
 
-    uint32_t now = millis();
     if (now - _lastFrameMs < 33) { // ~30 FPS smooth refresh
         return;
     }
@@ -752,6 +1031,7 @@ void RemoteUI::update(const OTStatus &status, bool apMode, bool wifiConnected, c
         switch (_screen) {
             case ScreenId::THERMOSTAT: drawThermostatScreen(status); break;
             case ScreenId::DHW:        drawDhwScreen(status); break;
+            case ScreenId::FLOW_SETPOINT: drawFlowSetpointScreen(status); break;
             case ScreenId::BOILER:     drawBoilerScreen(status); break;
             case ScreenId::METRICS:    drawMetricsScreen(status); break;
             case ScreenId::ACTIONS:    drawActionsScreen(status); break;

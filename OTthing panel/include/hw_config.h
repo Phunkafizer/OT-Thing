@@ -76,7 +76,7 @@ constexpr uint8_t TOUCH_I2C_ADDR = 0x15;
 constexpr int PIN_ENC_A         = 45;
 constexpr int PIN_ENC_B         = 42;
 constexpr int PIN_ENC_SW        = 41;
-constexpr int ENC_STEPS_PER_DETENT = 2;
+constexpr int ENC_STEPS_PER_DETENT = 4;
 
 // 5x WS2812 Ambient RGB LEDs
 constexpr int PIN_AMBIENT_LED   = 48;
