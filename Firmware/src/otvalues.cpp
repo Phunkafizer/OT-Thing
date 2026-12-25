@@ -150,8 +150,8 @@ OTValue *slaveValues[NUM_SLAVE_VALUES] = { // replydata collected (read) from a 
     new BrandInfo(              Brand,                                          PSTR("brand")),
     new BrandInfo(              BrandVersion,                                   PSTR("brand version")),
     new BrandInfo(              BrandSerialNumber,                              PSTR("brand serial")),
-    new OTValueBufSize(         TSP),
-    new OTValueBufSize(         FHBsize)
+    new OTValueBufSize(         TSP,                                            PSTR("number of TSPs")),
+    new OTValueBufSize(         FHBsize,                                        PSTR("size of FHB"))
 };
 
 
@@ -606,8 +606,8 @@ void OTValueu16::getValue(JsonVariant var) const {
 }
 
 
-OTValueBufSize::OTValueBufSize(const OpenThermMessageID id):
-        OTValue(id, 0) {
+OTValueBufSize::OTValueBufSize(const OpenThermMessageID id, const char *name):
+        OTValue(id, 0, name) {
 }
 
 void OTValueBufSize::getValue(JsonVariant var) const {

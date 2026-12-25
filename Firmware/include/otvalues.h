@@ -196,7 +196,7 @@ class OTValueBufSize: public OTValue {
 private:
     void getValue(JsonVariant var) const override;
 public:
-    OTValueBufSize(const OpenThermMessageID id);
+    OTValueBufSize(const OpenThermMessageID id, const char *name);
 };
 
 

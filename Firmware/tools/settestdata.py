@@ -133,6 +133,8 @@ TESTDATA_FIELDS = [
     ]},
     {"section": "class5", "key": "dhw_bounds", "label": "DHW setpoint bounds", "otId": 48, "kind": "u8pair", "readOnly": False, "testvalue": 0x461E, "parts": [{"slot": "max", "label": "Upper bound", "unit": "°C"}, {"slot": "min", "label": "Lower bound", "unit": "°C"}]},
     {"section": "class5", "key": "ch_bounds", "label": "CH setpoint bounds", "otId": 49, "kind": "u8pair", "readOnly": False, "testvalue": 0x4B0F, "parts": [{"slot": "max", "label": "Upper bound", "unit": "°C"}, {"slot": "min", "label": "Lower bound", "unit": "°C"}]},
+    {"section": "class6", "key": "num_tsps", "label": "Number of transparent slave parameters", "otId": 10, "kind": "bufsize", "step": "1", "min": "0", "max": "255", "readOnly": False, "testvalue": 16},
+    {"section": "class7", "key": "size_fhb", "label": "Size of fault history buffer", "otId": 12, "kind": "bufsize", "step": "1", "min": "0", "max": "255", "readOnly": False, "testvalue": 8},
     {"section": "class8", "key": "max_cap_min_mod", "label": "Boiler capacity / Minimum modulation", "otId": 15, "kind": "u8pair", "readOnly": False, "testvalue": 0x1032, "parts": [{"slot": "max_capacity", "label": "Max. boiler capacity", "unit": "kWh"}, {"slot": "min_modulation", "label": "Min. modulation", "unit": "%", "max": 100}]},   
     {"section": "class8", "key": "tr_override", "label": "Remote Override Room Setpoint", "unit": "°C", "otId": 9, "kind": "f8.8", "step": "0.1", "min": "-40", "max": "127", "readOnly": False, "testvalue": 22.5},
     {"section": "class8", "key": "tr_override2", "label": "Remote Override Room Setpoint 2", "unit": "°C", "otId": 39, "kind": "f8.8", "step": "0.1", "min": "-40", "max": "127", "readOnly": False, "testvalue": 22.6},
@@ -197,6 +199,8 @@ def encode_ot_value(key: str, value: Any) -> int:
     return to_uint16(int(value))
   if kind == "u8":
     return to_uint16(int(value) & 0xFF)
+  if kind == "bufsize":
+    return to_uint16((int(value) & 0xFF) << 8)
   if kind == "f8.8":
     # Accept raw OT uint16 payloads from the web UI; only encode when a float is provided.
     if isinstance(value, int):
@@ -241,6 +245,14 @@ def build_html() -> str:
     class4_fields_json = json.dumps(CLASS4_FIELDS, separators=(",", ":"))
     class5_fields_json = json.dumps(
       [field for field in TESTDATA_FIELDS if field["section"] == "class5"],
+      separators=(",", ":"),
+    )
+    class6_fields_json = json.dumps(
+      [field for field in TESTDATA_FIELDS if field["section"] == "class6"],
+      separators=(",", ":"),
+    )
+    class7_fields_json = json.dumps(
+      [field for field in TESTDATA_FIELDS if field["section"] == "class7"],
       separators=(",", ":"),
     )
     class8_fields_json = json.dumps(
@@ -619,6 +631,16 @@ def build_html() -> str:
       </div>
 
       <div class="section">
+        <h2>Class 6: Remote boiler parameters and TSP</h2>
+        <div id="class6AllFields" class="class4-grid"></div>
+      </div>
+
+      <div class="section">
+        <h2>Class 7: Fault history buffer</h2>
+        <div id="class7AllFields" class="class4-grid"></div>
+      </div>
+
+      <div class="section">
         <h2>Class 8: Control of Special Applications</h2>
         <div id="class8AllFields" class="class4-grid"></div>
       </div>
@@ -637,8 +659,10 @@ def build_html() -> str:
     const CLASS2_FIELDS = __CLASS2_FIELDS__;
     const CLASS4_FIELDS = __CLASS4_FIELDS__;
     const CLASS5_FIELDS = __CLASS5_FIELDS__;
+    const CLASS6_FIELDS = __CLASS6_FIELDS__;
+    const CLASS7_FIELDS = __CLASS7_FIELDS__;
     const CLASS8_FIELDS = __CLASS8_FIELDS__;
-    const VALUE_FIELDS = [...CLASS1_FIELDS, ...CLASS2_FIELDS, ...CLASS4_FIELDS, ...CLASS5_FIELDS, ...CLASS8_FIELDS];
+    const VALUE_FIELDS = [...CLASS1_FIELDS, ...CLASS2_FIELDS, ...CLASS4_FIELDS, ...CLASS5_FIELDS, ...CLASS6_FIELDS, ...CLASS7_FIELDS, ...CLASS8_FIELDS];
     const sentValues = new Map();
 
     const statusBitfieldFlags = document.getElementById("statusBitfieldFlags");
@@ -646,6 +670,8 @@ def build_html() -> str:
     const class2AllFields = document.getElementById("class2AllFields");
     const class4AllFields = document.getElementById("class4AllFields");
     const class5AllFields = document.getElementById("class5AllFields");
+    const class6AllFields = document.getElementById("class6AllFields");
+    const class7AllFields = document.getElementById("class7AllFields");
     const class8AllFields = document.getElementById("class8AllFields");
     const statusEl = document.getElementById("status");
     const rawEl = document.getElementById("raw");
@@ -909,6 +935,14 @@ def build_html() -> str:
       renderValueFields(CLASS5_FIELDS, class5AllFields);
     }
 
+    function renderClass6Fields() {
+      renderValueFields(CLASS6_FIELDS, class6AllFields);
+    }
+
+    function renderClass7Fields() {
+      renderValueFields(CLASS7_FIELDS, class7AllFields);
+    }
+
     function renderClass8Fields() {
       renderValueFields(CLASS8_FIELDS, class8AllFields);
     }
@@ -927,7 +961,7 @@ def build_html() -> str:
       if (isByteFlagsKind(field.kind)) {
         return readByteFlagsValue(field);
       }
-      if (field.kind === "u8") {
+      if (field.kind === "u8" || field.kind === "bufsize") {
         return Number.parseInt(rawValue, 10) & 0xFF;
       }
       if (field.kind === "f8.8") {
@@ -943,7 +977,7 @@ def build_html() -> str:
       if (field.kind === "bitfield") {
         return String(parseRawUint16(rawValue));
       }
-      if (field.kind === "u8") {
+      if (field.kind === "u8" || field.kind === "bufsize") {
         return String(Number(rawValue) & 0xFF);
       }
       if (isByteFlagsKind(field.kind)) {
@@ -1161,6 +1195,8 @@ def build_html() -> str:
     renderValueFields(CLASS2_FIELDS, class2AllFields);
     renderClass4Fields();
     renderClass5Fields();
+    renderClass6Fields();
+    renderClass7Fields();
     renderClass8Fields();
     for (const field of VALUE_FIELDS.filter(field => field.kind === "bitfield")) {
       renderBitfield(field, document.getElementById(field.containerId));
@@ -1204,6 +1240,8 @@ def build_html() -> str:
         .replace("__CLASS2_FIELDS__", class2_fields_json)
         .replace("__CLASS4_FIELDS__", class4_fields_json)
         .replace("__CLASS5_FIELDS__", class5_fields_json)
+        .replace("__CLASS6_FIELDS__", class6_fields_json)
+        .replace("__CLASS7_FIELDS__", class7_fields_json)
         .replace("__CLASS8_FIELDS__", class8_fields_json)
     )
 

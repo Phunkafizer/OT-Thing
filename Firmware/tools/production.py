@@ -64,6 +64,8 @@ def HB(i):
 def HLB(h, l):
     return (h << 8) | l
 
+HARDWARE_VERSION: tuple[int, int] = (3, 0)
+
 TESTDATA = {
     "status": "0000",
     "fault_flags": "0000",
@@ -411,7 +413,7 @@ def upload_firmware(port, project_dir):
     partition_path = artifacts["partitions"]
     firmware_path = artifacts["firmware"]
     nvs_bin_path = "nvs_hw_info.bin"
-    hw_major, hw_minor = _get_hardware_version(project_dir)
+    hw_major, hw_minor = _get_hardware_version()
     hardware_version = f"{hw_major}.{hw_minor}"
     create_nvs_bin(hw_major=hw_major, hw_minor=hw_minor, output_bin_path=nvs_bin_path)
 
@@ -872,30 +874,21 @@ def _get_firmware_version(project_dir):
         return "unknown"
 
 
-def _get_hardware_version(project_dir):
-    """Read and validate custom_hardware_version from platformio.ini."""
-    import configparser
-
-    ini_path = os.path.join(project_dir, "platformio.ini")
-    cfg = configparser.ConfigParser()
-    if not cfg.read(ini_path):
-        raise RuntimeError(f"Unable to read PlatformIO configuration: {ini_path}")
-
-    value = cfg.get("env", "custom_hardware_version", fallback="").strip()
-    parts = value.split(".")
-    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+def _get_hardware_version():
+    """Validate the production hardware version."""
+    value = HARDWARE_VERSION
+    if not isinstance(value, tuple) or len(value) != 2 or not all(type(part) is int for part in value):
         raise RuntimeError(
-            "custom_hardware_version in platformio.ini must use MAJOR.MINOR "
-            f"with decimal integers, got: {value!r}"
+            "HARDWARE_VERSION must be a tuple of two integers "
+            f"(major, minor), got: {value!r}"
         )
 
-    major, minor = (int(part) for part in parts)
-    if not all(0 <= part <= 255 for part in (major, minor)):
+    if not all(0 <= part <= 255 for part in value):
         raise RuntimeError(
-            "custom_hardware_version components must fit into NVS u8 values "
+            "HARDWARE_VERSION components must fit into NVS u8 values "
             f"(0..255), got: {value!r}"
         )
-    return major, minor
+    return value
 
 
 def _log_device(project_dir, device_info):

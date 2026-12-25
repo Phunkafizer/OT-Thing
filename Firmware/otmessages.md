@@ -12,6 +12,8 @@
 | 8     | 7	  | - W | cooling_ctrl         | - * *       | f8.8        | %     |	Cooling control signal |
 | 1     | 8	  | - W | ch_set_t2            | - * *       | f8.8        | °C    | Control Setpoint 2 (TsetCH2) |
 | 8     | 9   |	R -	| tr_override          | * - -       | f8.8        | °C    | Remote Override Room Setpoint |
+| 6     | 10  | R - | num_tsps             | * - -       | u8.u8       |       | Number of transparent-slave-parameter supported by the slave device |
+| 7     | 12  | R - | size_fhb             | * - -       | u8.u8       |       | The size of the fault history buffer |
 | 8     | 14  |	- W | max_rel_mod          | - * *       | f8.8        | %     | Maximum relative modulation level setting |
 | 8     | 15  |	R -	| max_cap_min_mod      | * - -       | u8.u8       | kW/%  | Maximum boiler capacity & Minimum modulation level |
 | 4     | 16  | - W	| room_set_t           | - * *       | f8.8        | °C    | Room Setpoint |
@@ -30,4 +32,6 @@
 - class 3: remote request
 - class 4: sensor and informational data
 - class 5: remote boiler parameters
+- class 6: transparent slave parameters
+- class 7: fault history data
 - class 8: control of special applications
