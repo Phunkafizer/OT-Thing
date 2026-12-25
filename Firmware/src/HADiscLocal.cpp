@@ -1,10 +1,22 @@
 #include "HADiscLocal.h"
+#include "otvalues.h"
 #include <WiFi.h>
 
 OTThingHADiscovery haDisc;
 
 const char *DEVNAME PROGMEM = "OTthing";
 const char *MANUFACTURER PROGMEM = "Seegel Systeme";
+
+static String getProductVersion(OTValue *value) {
+    if (value == nullptr || !value->isSet())
+        return "";
+
+    const uint16_t rawVersion = value->getValue();
+    String version(rawVersion >> 8);
+    version += '.';
+    version += String(rawVersion & 0xFF);
+    return version;
+}
 
 OTThingHADiscovery::OTThingHADiscovery() {
     manufacturer = MANUFACTURER;
@@ -54,14 +66,38 @@ bool OTThingHADiscovery::publish(const bool avail) {
 
 void OTThingHADiscovery::setSlaveAvailability() {
     setAvailability(mqtt.getStatusTopic(), F("{{ 'online' if (value | int(0) | bitwise_and(2)) != 0 else 'offline' }}"));
+
+    String brand;
+    OTValue *brandInfo = OTValue::getSlaveValue(OpenThermMessageID::Brand);
+    if (brandInfo != nullptr && brandInfo->isSet())
+        brand = static_cast<BrandInfo *>(brandInfo)->getBrand();
+
+    setSubDevice(F("_slave"), F("OT slave"), brand,
+                 getProductVersion(OTValue::getSlaveValue(OpenThermMessageID::SlaveVersion)));
 }
 
 void OTThingHADiscovery::setRoomunitAvailability() {
     setAvailability(mqtt.getStatusTopic(), F("{{ 'online' if (value | int(0) | bitwise_and(4)) != 0 else 'offline' }}"));
+    setSubDevice(F("_roomunit"), F("OT roomunit"), "",
+                 getProductVersion(OTValue::getroomUnitValue(OpenThermMessageID::MasterVersion)));
 }
 
 void OTThingHADiscovery::setOTThingAvailability() {
     setAvailability(mqtt.getStatusTopic(), F("{{ 'online' if (value | int(0) | bitwise_and(1)) != 0 else 'offline' }}"));
+}
+
+void OTThingHADiscovery::setSubDevice(const String &idSuffix, const String &deviceName,
+                                      const String &deviceManufacturer, const String &swVersion) {
+    JsonObject dev = doc[F("dev")];
+    dev[F("ids")][0] = devPrefix + idSuffix;
+    dev[F("name")] = deviceName;
+    dev.remove(F("mf"));
+    dev.remove(F("sw"));
+    if (!deviceManufacturer.isEmpty())
+        dev[F("mf")] = deviceManufacturer;
+    if (!swVersion.isEmpty())
+        dev[F("sw")] = swVersion;
+    dev[F("via_device")] = devPrefix;
 }
 
 bool OTThingHADiscovery::publish(const bool avail, const Mqtt::ValueTemplateType vt, PGM_P field, const uint8_t ch) {

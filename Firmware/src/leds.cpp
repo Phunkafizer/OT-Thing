@@ -18,9 +18,10 @@ void LedDiscrete::begin() {
 }
 
 void LedDiscrete::loop() {
-    if (millis() > lastGreen + 100)
+    const uint32_t now = millis();
+    if (uint32_t(now - lastGreen) > 100)
         setLedOTGreen(false);
-    if (millis() > lastRed + 100)
+    if (uint32_t(now - lastRed) > 100)
         setLedOTRed(false);
 }
 
@@ -73,9 +74,10 @@ void LedRgb::begin() {
 }
 
 void LedRgb::loop() {
+    const uint32_t now = millis();
     // Only the OT pixels are pulsed; the status pixel keeps its state
     for (int i : {LED_OT_MASTER, LED_OT_SLAVE}) {
-        if (millis() > pixels[i].last + 50)
+        if (uint32_t(now - pixels[i].last) > OT_PULSE_MS)
             pixels[i].set(0, 0, 0);
     }
     show();

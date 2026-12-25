@@ -256,13 +256,24 @@ void Portal::begin(bool configMode) {
     });
 
     websrv.on(PSTR("/scan"), HTTP_GET, [this] (AsyncWebServerRequest *request) {
-        if (!ensureAuthorized(request))
+        #if defined(DEBUG) || defined(WIFI_DIAGNOSTICS)
+        Serial.println(F("[WiFi] HTTP /scan request"));
+        #endif
+
+        if (!ensureAuthorized(request)) {
+            #if defined(DEBUG) || defined(WIFI_DIAGNOSTICS)
+            Serial.println(F("[WiFi] HTTP /scan unauthorized"));
+            #endif
             return;
+        }
 
         AsyncJsonResponse *response = new AsyncJsonResponse();
         JsonObject doc = response->getRoot().to<JsonObject>();
 
         int n = WiFi.scanComplete();
+        #if defined(DEBUG) || defined(WIFI_DIAGNOSTICS)
+        Serial.printf("[WiFi] HTTP /scan complete=%d isScanning=%d\n", n, netw.isScanning);
+        #endif
         doc[F("status")] = n;
 
         if (n == WIFI_SCAN_FAILED)

@@ -92,12 +92,9 @@ void setup() {
     otcontrol.begin();
     devconfig.begin();
 
-    configMode = digitalRead(GPIO_CONFIG_BUTTON) == 0;
-    configMode |= !netw.hasStoredWifiCredentials();
+    configMode = netw.begin(digitalRead(GPIO_CONFIG_BUTTON) == 0);
     if (configMode)
         statusLed.set(StatusLed::LED_CONFIG);
-
-    netw.begin(configMode);
     
     AddressableSensor::begin();
     BLESensor::begin();

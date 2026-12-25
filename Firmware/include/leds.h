@@ -20,8 +20,8 @@ class LedDiscrete: public LedBase {
 private:
     void setLedOTRed(const bool on);
     void setLedOTGreen(const bool on);
-    uint32_t lastRed;
-    uint32_t lastGreen;
+    uint32_t lastRed = 0;
+    uint32_t lastGreen = 0;
 public:
     void begin() override;
     void loop() override;
@@ -35,6 +35,7 @@ public:
 class LedRgb: public LedBase {
 private:
     void show();
+    static constexpr uint32_t OT_PULSE_MS = 50;
     static constexpr uint32_t RMT_FREQ_HZ = 40000000; // 1 tick = 25ns
     constexpr uint32_t ns_to_ticks(uint32_t ns) {
         return ns * (RMT_FREQ_HZ / 1000000) / 1000;
@@ -51,7 +52,7 @@ private:
         LED_X = 0
     };
     struct Pixel {
-        uint32_t last;
+        uint32_t last = 0;
         uint8_t r;
         uint8_t g;
         uint8_t b;

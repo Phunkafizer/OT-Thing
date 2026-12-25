@@ -22,6 +22,11 @@ Sensor* Sensor::lastSensor = nullptr;
 uint32_t Sensor::lastSmooth = 0;
 OneWireNode *OneWireNode::last = nullptr;
 static OneWire oneWire;
+static DallasTemperature oneWireTemperatures(&oneWire);
+static constexpr uint32_t ONE_WIRE_INTERVAL_MS = 5000;
+static const uint32_t ONE_WIRE_CONVERSION_MS = DallasTemperature::millisToWaitForConversion(12);
+static bool oneWireConversionPending = false;
+static uint32_t oneWireMeasurementTime = 0;
 
 Sensor::Sensor(const double alpha):
     src(SOURCE_NA),
@@ -431,10 +436,22 @@ void OneWireNode::begin(const uint8_t gpio) {
     uint8_t addr[8];
     while (oneWire.search(addr))
         new OneWireNode(addr);
-    loop();
+
+    if (last != nullptr) {
+        oneWireTemperatures.setOneWire(&oneWire);
+        oneWireTemperatures.begin();
+        oneWireTemperatures.setWaitForConversion(false);
+        oneWireMeasurementTime = oneWireTemperatures.requestTemperatures().timestamp;
+        oneWireConversionPending = true;
+    }
 }
 
 void OneWireNode::clear() {
+    if (oneWireConversionPending)
+        oneWire.depower();
+    oneWireConversionPending = false;
+    oneWireMeasurementTime = 0;
+
     // free all nodes
     while (last) {
         auto node = static_cast<OneWireNode*>(last->next);
@@ -444,24 +461,34 @@ void OneWireNode::clear() {
 }
 
 void OneWireNode::loop() {
-    static uint32_t next = 0;
     if (last == nullptr)
         return;
-    if (millis() > next) {
-        OneWireNode *node = last;
-        DallasTemperature ds(&oneWire);
-        ds.requestTemperatures();
-        while (node) {
-            node->temp = round10(ds.getTempC(node->adr));
-            if (node->temp != DEVICE_DISCONNECTED_C) {
-                std::vector<Sensor*> items = Sensor::findByOwn(node);
-                for (auto item : items)
-                    item->set(node->temp, Sensor::SOURCE_1WIRE);
-            }
-            node = static_cast<OneWireNode*>(node->next);
+
+    const uint32_t now = millis();
+    if (!oneWireConversionPending) {
+        if (uint32_t(now - oneWireMeasurementTime) >= ONE_WIRE_INTERVAL_MS) {
+            oneWireMeasurementTime = oneWireTemperatures.requestTemperatures().timestamp;
+            oneWireConversionPending = true;
         }
-        next = millis() + 5000;
+        return;
     }
+
+    // Leave the bus untouched during conversion, including for parasite-powered sensors.
+    if (uint32_t(now - oneWireMeasurementTime) < ONE_WIRE_CONVERSION_MS)
+        return;
+
+    OneWireNode *node = last;
+    while (node) {
+        node->temp = round10(oneWireTemperatures.getTempC(node->adr));
+        if (node->temp != DEVICE_DISCONNECTED_C) {
+            std::vector<Sensor*> items = Sensor::findByOwn(node);
+            for (auto item : items)
+                item->set(node->temp, Sensor::SOURCE_1WIRE);
+        }
+        node = static_cast<OneWireNode*>(node->next);
+    }
+    oneWireConversionPending = false;
+    oneWireMeasurementTime = millis();
 }
 
 void OneWireNode::writeJson(JsonVariant val) {

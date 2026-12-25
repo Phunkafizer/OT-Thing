@@ -21,6 +21,9 @@ public:
     void setSlaveAvailability();
     void setRoomunitAvailability();
     void setOTThingAvailability();
+private:
+    void setSubDevice(const String &idSuffix, const String &deviceName,
+                      const String &manufacturer, const String &swVersion);
 };
 
 extern OTThingHADiscovery haDisc;

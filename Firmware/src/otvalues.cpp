@@ -98,8 +98,8 @@ static const OTItem OTITEMS[] PROGMEM = {
 OTValue *slaveValues[NUM_SLAVE_VALUES] = { // replydata collected (read) from a connnected slave (boiler / ventilation / solar)
     new OTValueSlaveConfigMember(),
     new OTValueVentSlaveConfigMember(),
-    new OTValueProductVersion(  OpenThermVersionSlave,      0,                 PSTR("OT-version slave")),
-    new OTValueProductVersion(  SlaveVersion,               0,                 PSTR("productversion slave")),
+    new OTValueProductVersion(  OpenThermVersionSlave,      0,                 PSTR("OT-version")),
+    new OTValueProductVersion(  SlaveVersion,               0,                 PSTR("productversion")),
     new OTValueStatus(),
     new OTValueVentStatus(),
     new OTValueCapacityModulation(),
@@ -186,9 +186,9 @@ OTValue *roomUnitValues[NUM_ROOM_UNIT_VALUES] = { // requestdata sent (written) 
     new OTValueFloatTemp(       TrCH2,                  -1, PSTR("room temp. 2")),
     new OTValueFloatTemp(       TrSet,                  -1, PSTR("room temp. setpoint")),
     new OTValueFloatTemp(       TrSetCH2,               -1, PSTR("room temp. 2 setpoint")),
-    new OTValueProductVersion(  MasterVersion,          -1, PSTR("productversion master")),
+    new OTValueProductVersion(  MasterVersion,          -1, PSTR("productversion")),
     new OTValueIFloat(          MaxRelModLevelSetting,  -1),
-    new OTValueProductVersion(  OpenThermVersionMaster, -1, PSTR("OT-version master")),
+    new OTValueProductVersion(  OpenThermVersionMaster, -1, PSTR("OT-version")),
     new OTValueMasterConfig(),
     new OTValueFloatTemp(       TdhwSet,                -1, PSTR("DHW setpoint")),
     new OTValueMasterStatus(),
@@ -320,11 +320,9 @@ bool OTValue::sendDiscovery() {
     if (haName != nullptr)
         sHaName = FPSTR(haName);
 
-    if (isRoomunitValue()) {
+    if (isRoomunitValue())
         sName += F("_ru");
-        sHaName += F(" roomunit");
-    }
-    
+   
 /* missing discoveries: 
     {OpenThermMessageID::DayTime,                   PSTR("day_time")},
     {OpenThermMessageID::Date,                      PSTR("date")},
@@ -669,15 +667,11 @@ OTValueFloatTemp::OTValueFloatTemp(const OpenThermMessageID id, const int interv
 }
 
 bool OTValueFloatTemp::sendDiscovery() {
-    String sName = FPSTR(haName);
     String sId = FPSTR(getName());
-
-    if (isRoomunitValue()) {
+    if (isRoomunitValue())
         sId += F("_ru");
-        sName += F(" roomunit");
-    }
 
-    haDisc.createTempSensor(sName, sId);
+    haDisc.createTempSensor(FPSTR(haName), sId);
     return OTValue::sendDiscovery("");
 }
 
@@ -698,19 +692,16 @@ bool OTValueFlags::sendDiscFlag(const Flag *flag, const bool enb)  {
     if (flag->discName == nullptr)
         return true;
 
-    String sName = flag->discName;
     String sId = FPSTR(flag->field);
 
-    if (isRoomunitValue()) {
-        sName += F(" roomunit");
+    if (isRoomunitValue())
         sId += F("_ru");
-    }
 
     String dc;
     if (flag->haDevClass != nullptr)
         dc = FPSTR(flag->haDevClass);
 
-    haDisc.createBinarySensor(sName, sId, dc);
+    haDisc.createBinarySensor(flag->discName, sId, dc);
     String fn = getName();
     fn += '.';
     fn += FPSTR(flag->field);
@@ -1197,4 +1188,8 @@ void BrandInfo::setValue(const OpenThermMessageType ty, const uint16_t val) {
 
 void BrandInfo::getValue(JsonVariant var) const {
     var.set<String>(buf);
+}
+
+String BrandInfo::getBrand() const {
+    return String(buf);
 }

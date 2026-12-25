@@ -15,7 +15,7 @@ private:
     DNSServer dnsServer;
     ImprovWiFiBLE improvBle;
 public:
-    void begin(const bool cfgMode);
+    bool begin(const bool forceConfigMode);
     void loop();
     void end();
     bool startWps();

@@ -78,6 +78,11 @@ The firmware consists of several functional modules:
 * **Power**: via USB
 * **Optional**: DS18B20 1-Wire temperature sensors and auxiliary inputs
 
+1-Wire temperature conversion runs asynchronously: the firmware starts a conversion,
+keeps processing OpenTherm and LEDs during the 750 ms conversion window, then reads
+the sensors. The next conversion starts five seconds after readout. Initial sensor
+discovery still runs synchronously when the input is configured.
+
 OpenTherm support and available controls depend on the boiler or other equipment. Check the device documentation and OTthing schematics before installation. Disconnect equipment from mains power before wiring; have boiler wiring performed by a qualified installer where required. Connect OpenTherm through the board's designated terminals, never directly to MCU GPIO pins.
 
 ## Installation & Setup

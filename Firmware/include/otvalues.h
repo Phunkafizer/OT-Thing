@@ -571,6 +571,7 @@ public:
     void init(const bool enabled) override;
     bool process() override;
     void setValue(const OpenThermMessageType ty, const uint16_t val) override;
+    String getBrand() const;
 };
 
 constexpr uint8_t NUM_SLAVE_VALUES = 56;

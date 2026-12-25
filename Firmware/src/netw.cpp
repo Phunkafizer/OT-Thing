@@ -11,13 +11,50 @@ OtNetwork netw;
 static const IPAddress apAddress(4, 3, 2, 1);
 static const IPAddress apMask(255, 255, 255, 0);
 
+#if defined(DEBUG) || defined(WIFI_DIAGNOSTICS)
+#define WIFI_DIAGNOSTICS_ACTIVE
+
+static const char *wifiEventName(const WiFiEvent_t event) {
+    switch (event) {
+    case ARDUINO_EVENT_WIFI_SCAN_DONE: return "SCAN_DONE";
+    case ARDUINO_EVENT_WIFI_STA_START: return "STA_START";
+    case ARDUINO_EVENT_WIFI_STA_STOP: return "STA_STOP";
+    case ARDUINO_EVENT_WIFI_STA_CONNECTED: return "STA_CONNECTED";
+    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: return "STA_DISCONNECTED";
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP: return "STA_GOT_IP";
+    case ARDUINO_EVENT_WIFI_STA_LOST_IP: return "STA_LOST_IP";
+    case ARDUINO_EVENT_WIFI_AP_START: return "AP_START";
+    case ARDUINO_EVENT_WIFI_AP_STOP: return "AP_STOP";
+    case ARDUINO_EVENT_WIFI_AP_STACONNECTED: return "AP_CLIENT_CONNECTED";
+    case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: return "AP_CLIENT_DISCONNECTED";
+    default: return "OTHER";
+    }
+}
+
+static void logWifiState(const char *reason) {
+    uint8_t channel = 0;
+    wifi_second_chan_t secondChannel = WIFI_SECOND_CHAN_NONE;
+    const esp_err_t channelResult = esp_wifi_get_channel(&channel, &secondChannel);
+    Serial.printf("[WiFi] t=%lu %s mode=%u status=%d channel=%u channelErr=%d apClients=%u scanning=%d\n",
+                  static_cast<unsigned long>(millis()), reason,
+                  static_cast<unsigned>(WiFi.getMode()), static_cast<int>(WiFi.status()),
+                  static_cast<unsigned>(channel), static_cast<int>(channelResult),
+                  static_cast<unsigned>(WiFi.softAPgetStationNum()), netw.isScanning);
+}
+#endif
+
 static void wifiEvent(WiFiEvent_t event) {
-    #ifdef DEBUG
-    Serial.printf("WiFi Event: %d\n", event);
+    #ifdef WIFI_DIAGNOSTICS_ACTIVE
+    Serial.printf("[WiFi] event=%s id=%d\n", wifiEventName(event), static_cast<int>(event));
+    logWifiState("event");
     #endif
     switch (event) {
     case ARDUINO_EVENT_WIFI_SCAN_DONE:
         netw.isScanning = false;
+        #ifdef WIFI_DIAGNOSTICS_ACTIVE
+        Serial.printf("[WiFi] scan complete result=%d\n", WiFi.scanComplete());
+        logWifiState("scan-complete");
+        #endif
         break;
 
     case ARDUINO_EVENT_WIFI_STA_GOT_IP: {
@@ -30,7 +67,7 @@ static void wifiEvent(WiFiEvent_t event) {
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
         devstatus.numWifiDiscon++;
         MDNS.end();
-        if (netw.hasStoredWifiCredentials())
+        if (!configMode && netw.hasStoredWifiCredentials())
             WiFi.reconnect();
         break;
 
@@ -66,7 +103,10 @@ static bool improvConnectWifi(const char *ssid, const char *password) {
 }
 
 
-void OtNetwork::begin(const bool cfgMode) {
+bool OtNetwork::begin(const bool forceConfigMode) {
+#ifdef WIFI_DIAGNOSTICS_ACTIVE
+    logWifiState("begin-enter");
+#endif
     wifiEventId = WiFi.onEvent(wifiEvent);
     WiFi.setSleep(WIFI_PS_MIN_MODEM);
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
@@ -74,12 +114,30 @@ void OtNetwork::begin(const bool cfgMode) {
 
     String hn = devconfig.getHostname();
     WiFi.setHostname(hn.c_str());
+    WiFi.mode(WIFI_STA);
+#ifdef WIFI_DIAGNOSTICS_ACTIVE
+    logWifiState("begin-sta-mode");
+#endif
+
+    const bool hasWifiCredentials = hasStoredWifiCredentials();
+    const bool cfgMode = forceConfigMode || !hasWifiCredentials;
+    #ifdef WIFI_DIAGNOSTICS_ACTIVE
+    Serial.printf("[WiFi] begin forceConfig=%d storedCredentials=%d configMode=%d\n",
+                  forceConfigMode, hasWifiCredentials, cfgMode);
+    #endif
 
     if (cfgMode) {
         WiFi.persistent(false);
-        WiFi.mode(hasStoredWifiCredentials() ? WIFI_AP_STA : WIFI_AP);
-        WiFi.softAPConfig(apAddress, apAddress, apMask);
-        WiFi.softAP(F(AP_SSID), F(AP_PASSWORD));
+        WiFi.mode(hasWifiCredentials ? WIFI_AP_STA : WIFI_AP);
+        const bool apConfigOk = WiFi.softAPConfig(apAddress, apAddress, apMask);
+        const bool apStarted = WiFi.softAP(F(AP_SSID), F(AP_PASSWORD));
+        #ifdef WIFI_DIAGNOSTICS_ACTIVE
+        Serial.printf("[WiFi] softAP config=%d start=%d\n", apConfigOk, apStarted);
+        logWifiState("begin-softap");
+        #else
+        static_cast<void>(apConfigOk);
+        static_cast<void>(apStarted);
+        #endif
         
         //dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
         //dnsServer.start(53, "*", apAddress);
@@ -103,7 +161,14 @@ void OtNetwork::begin(const bool cfgMode) {
     else
         WiFi.mode(WIFI_STA);
 
-    WiFi.begin();
+    if (!cfgMode) {
+        WiFi.begin();
+        #ifdef WIFI_DIAGNOSTICS_ACTIVE
+        logWifiState("begin-connect-requested");
+        #endif
+    }
+
+    return cfgMode;
 }
 
 void OtNetwork::loop() {
@@ -130,6 +195,9 @@ bool OtNetwork::startWps() {
     strcpy(wpscfg.factory_info.device_name, PSTR("OTthing"));
 
     WiFi.mode(WIFI_AP_STA);
+#ifdef WIFI_DIAGNOSTICS_ACTIVE
+    logWifiState("wps-start-mode");
+#endif
 
     // Initialize and start WPS
     const esp_err_t err = esp_wifi_wps_enable(&wpscfg);
@@ -149,24 +217,35 @@ void OtNetwork::stopWps() {
     else
         WiFi.mode(WIFI_STA);
 
+    #ifdef WIFI_DIAGNOSTICS_ACTIVE
+    logWifiState("wps-stopped");
+    #endif
+
     statusLed.set(StatusLed::LED_NORMAL);
     wpsActive = false;
 }
 
 bool OtNetwork::startScan() {
-    if (isScanning)
+    if (isScanning) {
+        #ifdef WIFI_DIAGNOSTICS_ACTIVE
+        logWifiState("scan-already-running");
+        #endif
         return false;
+    }
 
+#ifdef WIFI_DIAGNOSTICS_ACTIVE
+    logWifiState("scan-request");
+#endif
     WiFi.scanDelete();
     isScanning = WiFi.scanNetworks(true, false, false, 150) == WIFI_SCAN_RUNNING;
+#ifdef WIFI_DIAGNOSTICS_ACTIVE
+    Serial.printf("[WiFi] scan start accepted=%d\n", isScanning);
+    logWifiState("scan-start-result");
+#endif
     return isScanning;
 }
 
 bool OtNetwork::hasStoredWifiCredentials() {
-    WiFi.setHostname(devconfig.getHostname().c_str());
-    WiFi.mode(WIFI_STA); // esp_wifi_get_config requires the STA driver to be initialized
     wifi_config_t conf = {};
-    if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK)
-        return false;
-    return conf.sta.ssid[0] != 0;
+    return esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK && conf.sta.ssid[0] != 0;
 }
