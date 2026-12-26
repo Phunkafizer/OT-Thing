@@ -134,11 +134,16 @@ void Mqtt::setConfig(const MqttConfig conf) {
     lastConTry = millis() - 8000;
     cli.disconnect(false);
     config = conf;
+    bleDiscoveryEnabled.store(conf.bleDiscovery);
     cli.setServer(config.host.c_str(), conf.port);
     cli.setKeepAlive(config.keepAlive);
     cli.setCredentials(config.user.c_str(), config.pass.c_str());
     configSet = !conf.host.isEmpty();
     numDisc = 0;
+}
+
+bool Mqtt::isBLEDiscoveryEnabled() const {
+    return bleDiscoveryEnabled.load();
 }
 
 uint32_t Mqtt::getNumDisc() const {

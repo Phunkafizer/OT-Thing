@@ -2,11 +2,13 @@
 
 #include <AsyncMqttClient.h>
 #include <ArduinoJson.h>
+#include <atomic>
 
 struct MqttConfig {
     String host;
     uint16_t port;
     bool tls;
+    bool bleDiscovery {true};
     String user;
     String pass;
     uint16_t keepAlive;
@@ -72,6 +74,7 @@ public:
     void loop();
     bool connected();
     void setConfig(const MqttConfig conf);
+    bool isBLEDiscoveryEnabled() const;
     bool publish(String topic, JsonDocument &payload, const bool retain);
     void onMessage(const char *topic, String &payload, const bool retained);
     bool setValue(const String &key, const String &value, const bool viaHttp = false, const bool retained = false);
@@ -106,6 +109,7 @@ private:
     uint32_t lastStatus;
     uint32_t lastDisc;
     MqttConfig config;
+    std::atomic<bool> bleDiscoveryEnabled {true};
     bool configSet;
     String baseTopic;
     String statusTopic;

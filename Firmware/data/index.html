@@ -3871,6 +3871,15 @@
                             </label>
                         </div>
                     </div>
+                    <div class="param">
+                        <h5>BLE discovery</h5>
+                        <div>
+                            <label class="switch" title="Disabling does not remove previously retained discovery messages">
+                                <input type="checkbox" field="mqtt.bleDiscovery" />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -4631,6 +4640,7 @@
             mqtt: {
                 host: "",
                 tls: false,
+                bleDiscovery: true,
                 port: 1883,
                 user: "",
                 pass: "",

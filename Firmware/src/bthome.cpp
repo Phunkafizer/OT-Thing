@@ -178,15 +178,20 @@ bool BLESensor::sendDiscoveryAll() {
 }
 
 bool BLESensor::sendDiscovery() {
+    if (!mqtt.isBLEDiscoveryEnabled())
+        return true;
+
     bool result = true;
+    const String address = getAdr();
 
     String path1 = F("{{ value_json['BLE']['");
-    path1 += getAdr();
+    path1 += address;
     path1 += F("']['?'] }}");
 
     String id = F("ble_t_");
-    id += getAdr();
+    id += address;
     haDisc.createTempSensor(F("BLE temp"), id);
+    haDisc.setBLEDevice(address);
     String path = path1;
     path.replace("?", F("temp"));
     haDisc.setValueTemplate(path);
@@ -195,8 +200,9 @@ bool BLESensor::sendDiscovery() {
     // age is absent until the first valid temperature, so HA shows the
     // entity as unknown until data has arrived at least once.
     id = F("ble_age_");
-    id += getAdr();
+    id += address;
     haDisc.createSensor(F("BLE temp age"), id);
+    haDisc.setBLEDevice(address);
     haDisc.setDeviceClass(FPSTR(HA_DEVICE_CLASS_DURATION));
     haDisc.setUnit(F("s"));
     haDisc.setEntityCategory(HA_ENTITY_CATEGORY_DIAGNOSTIC);
@@ -206,8 +212,9 @@ bool BLESensor::sendDiscovery() {
     result &= haDisc.publish();
 
     id = F("ble_rh_");
-    id += getAdr();
+    id += address;
     haDisc.createSensor(F("BLE RH"), id);
+    haDisc.setBLEDevice(address);
     haDisc.setDeviceClass(F("humidity"));
     haDisc.setUnit(F("%"));
     path = path1;
@@ -216,8 +223,9 @@ bool BLESensor::sendDiscovery() {
     result &= haDisc.publish();
 
     id = F("ble_bat_");
-    id += getAdr();
+    id += address;
     haDisc.createSensor(F("BLE bat."), id);
+    haDisc.setBLEDevice(address);
     haDisc.setDeviceClass(F("battery"));
     haDisc.setUnit(F("%"));
     path = path1;
@@ -226,8 +234,9 @@ bool BLESensor::sendDiscovery() {
     result &= haDisc.publish();
 
     id = F("ble_rssi_");
-    id += getAdr();
+    id += address;
     haDisc.createSensor(F("BLE RSSI"), id);
+    haDisc.setBLEDevice(address);
     haDisc.setDeviceClass(F("signal_strength"));
     haDisc.setUnit(F("dBm"));
     path = path1;

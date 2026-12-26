@@ -107,6 +107,7 @@ bool DevConfig::update() {
             mc.host = jobj[F("host")].as<String>();
             mc.port = jobj[F("port")].as<uint16_t>();
             mc.tls = jobj[F("tls")].as<bool>();
+            mc.bleDiscovery = jobj[F("bleDiscovery")] | true;
             mc.user = jobj[F("user")].as<String>();
             mc.pass = jobj[F("pass")].as<String>();
             mc.keepAlive = jobj[F("keepAlive")] | 15;

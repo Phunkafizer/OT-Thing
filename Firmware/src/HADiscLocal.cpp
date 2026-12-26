@@ -86,6 +86,10 @@ void OTThingHADiscovery::setOTThingAvailability() {
     setAvailability(mqtt.getStatusTopic(), F("{{ 'online' if (value | int(0) | bitwise_and(1)) != 0 else 'offline' }}"));
 }
 
+void OTThingHADiscovery::setBLEDevice(const String &address) {
+    setSubDevice(String(F("_ble_")) + address, String(F("BLE sensor ")) + address, "", "");
+}
+
 void OTThingHADiscovery::setSubDevice(const String &idSuffix, const String &deviceName,
                                       const String &deviceManufacturer, const String &swVersion) {
     JsonObject dev = doc[F("dev")];
