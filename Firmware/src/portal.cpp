@@ -14,10 +14,21 @@
 #include "otcontrol.h"
 #include "otvalues.h"
 #include "netw.h"
+#include "heapdiagnostics.h"
+#include <new>
 
 static const char APP_JSON[] PROGMEM = "application/json";
 static const char SESSION_COOKIE[] PROGMEM = "OTSESSID";
 static const uint32_t SESSION_TTL_MS = 30UL * 60UL * 1000UL;
+static bool hasWebSocketMemory() {
+    return MemoryPolicy::statusMayBuild(HeapDiagnostics::snapshot());
+}
+
+// The guard is destroyed after the JSON response and its document.
+class StatusJsonResponse: private StatusGuard, public AsyncJsonResponse {
+public:
+    explicit StatusJsonResponse(StatusGuard &&guard): StatusGuard(std::move(guard)) {}
+};
 
 Portal portal;
 static AsyncWebServer websrv(80);
@@ -110,6 +121,14 @@ void Portal::clearSession(AsyncWebServerRequest *request) {
 void Portal::begin(bool configMode) {
     configModeActive = configMode;
 
+    ws.addMiddleware([this](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+        if (!hasWebSocketMemory()) {
+            rejectedWebSocketHandshakes.fetch_add(1, std::memory_order_relaxed);
+            request->send(503);
+            return;
+        }
+        next();
+    });
     websrv.begin();
     websrv.addHandler(&ws);
 
@@ -334,10 +353,37 @@ void Portal::begin(bool configMode) {
             return;
         }
 
-        AsyncJsonResponse *response = new AsyncJsonResponse();
+        if (!MemoryPolicy::statusMayBuild(HeapDiagnostics::snapshot())) {
+            devstatus.recordHttpStatusMemoryBusy();
+            request->send(503);
+            return;
+        }
+
+        StatusGuard guard;
+        if (!guard) {
+            devstatus.recordHttpStatusBusy();
+            request->send(503);
+            return;
+        }
+
+        StatusJsonResponse *response = new(std::nothrow) StatusJsonResponse(std::move(guard));
+        if (!response) {
+            devstatus.recordHttpStatusError();
+            request->send(503);
+            return;
+        }
         JsonObject root = response->getRoot().to<JsonObject>();
 
         devstatus.buildDoc(root);
+        devstatus.sampleMemory();
+        devstatus.sampleAsyncTcpStack();
+        devstatus.writeMemoryDiagnostics(root);
+        if (response->overflowed()) {
+            devstatus.recordHttpStatusError();
+            delete response;
+            request->send(503);
+            return;
+        }
         response->setLength();
         request->send(response);
     });
@@ -577,5 +623,18 @@ void Portal::loop() {
 }
 
 void Portal::textAll(String text) {
-    ws.textAll(text);
+    if (ws.count() == 0)
+        return;
+
+    if (!hasWebSocketMemory() || ws.textAll(text) != AsyncWebSocket::ENQUEUED) {
+        droppedWebSocketMessages.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+uint32_t Portal::getDroppedWebSocketMessages() const {
+    return droppedWebSocketMessages.load(std::memory_order_relaxed);
+}
+
+uint32_t Portal::getRejectedWebSocketHandshakes() const {
+    return rejectedWebSocketHandshakes.load(std::memory_order_relaxed);
 }

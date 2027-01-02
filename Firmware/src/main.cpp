@@ -19,6 +19,8 @@
 #include "StatusLed.h"
 #include "leds.h"
 #include "oled.h"
+#include "heapdiagnostics.h"
+#include <unistd.h>
 
 #ifdef DEBUG
     #include <ArduinoOTA.h>
@@ -58,6 +60,12 @@ bool readHWVersion(uint8_t &hwMajor, uint8_t &hwMinor) {
 }
 
 void setup() {
+    // Prime the UART console lock before memory pressure, without transmitting on GPIO21.
+    if (write(STDOUT_FILENO, "", 0) < 0)
+        log_e("Console initialization failed");
+    if (!HeapDiagnostics::begin())
+        log_e("Heap allocation failure callback registration failed");
+
     pinMode(GPIO_CONFIG_BUTTON, INPUT);
     pinMode(GPIO_BYPASS_RELAY, INPUT_PULLUP);
 
@@ -161,4 +169,11 @@ void loop() {
 
     for (int i=0; i<sizeof(auxInput) / sizeof(auxInput[0]); i++)
         auxInput[i].loop();
+
+    static unsigned long lastDiagnostics = 0;
+    if (now - lastDiagnostics >= 1000) {
+        lastDiagnostics = now;
+        devstatus.sampleMemory();
+        devstatus.sampleLoopStack();
+    }
 }

@@ -7,6 +7,8 @@
 #include "auxInput.h"
 #include "otcontrol.h"
 #include "util.h"
+#include "heapdiagnostics.h"
+#include "mqttschedule.h"
 
 static struct {
     Mqtt::MqttTopic topic;
@@ -56,9 +58,11 @@ static WiFiClient espClient;
 static String mqttRxTopic;
 static String mqttRxPayload;
 static bool mqttRxRetain;
+static constexpr size_t MQTT_QUEUE_LIMIT_BYTES = 8192;
 
 void mqttConnectCb(bool sessionPresent) {
     mqtt.onConnect();
+    devstatus.sampleAsyncTcpStack();
 }
 
 void mqttDisconnectCb(AsyncMqttClientDisconnectReason reason) {
@@ -81,6 +85,7 @@ static void mqttMessageReceived(char* topic, char* payload, AsyncMqttClientMessa
         mqttRxTopic = "";
         mqttRxPayload = "";
     }
+    devstatus.sampleAsyncTcpStack();
 }
 
 Mqtt::Mqtt():
@@ -92,6 +97,7 @@ Mqtt::Mqtt():
         configSet(false),
         conFlag(false),
         lastSentStatus(0) {
+    cli.setMaxQueueSize(MQTT_QUEUE_LIMIT_BYTES);
     cli.onConnect(mqttConnectCb);
     cli.onDisconnect(mqttDisconnectCb);
     cli.onMessage(mqttMessageReceived);
@@ -150,6 +156,34 @@ uint32_t Mqtt::getNumDisc() const {
     return numDisc;
 }
 
+uint32_t Mqtt::getStatusSkipped() const {
+    return statusSkipped.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusMemorySkipped() const {
+    return statusMemorySkipped.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusBackpressureSkipped() const {
+    return statusBackpressureSkipped.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusErrors() const {
+    return statusErrors.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusSerializeErrors() const {
+    return statusSerializeErrors.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusPayloadBytes() const {
+    return statusPayloadBytes.load(std::memory_order_relaxed);
+}
+
+uint32_t Mqtt::getStatusPublishBlock() const {
+    return statusPublishBlock.load(std::memory_order_relaxed);
+}
+
 String Mqtt::getCmdTopic(const MqttTopic topic) {
     String result = baseTopic + '/';
     result += getTopicString(topic);
@@ -164,59 +198,16 @@ String Mqtt::getBaseTopic() {
 void Mqtt::loop() {
     if (!cli.connected() && ((millis() - lastConTry) > 10000) && WiFi.isConnected() && configSet) {
         lastConTry = millis();
+        cli.disconnect(true); // reset a stalled attempt, otherwise connect() is ignored
         haDisc.defaultStateTopic = baseTopic + F("/state");
         cli.setWill(statusTopic.c_str(), 1, true, "0");
         lastSentStatus = 0;
+        statusQueuedSinceDiscovery = false;
         lastDisc = millis();
         cli.connect();        
     }
 
     if (cli.connected()) {
-        if (millis() - lastDisc > 5000) {
-            lastDisc = millis();
-            while (discFlagPos <= DISC_AUX) {
-                if ((discFlags & (1<<discFlagPos)) == 0) {
-                    bool result = false;
-                    switch (discFlagPos) {                            
-                        case DISC_OTCONTROL:
-                            result = otcontrol.sendDiscovery();
-                            break;
-                        case DISC_OTCONTROL_CAP:
-                            result = otcontrol.sendCapDiscoveries();
-                            break;
-                        case DISC_DEVSTATUS:
-                            result = devstatus.sendDiscovery();
-                            break;
-                        case DISC_FLAMESTATS:
-                            result = flameStats.sendDiscovery();
-                            break;
-                        case DISC_1WIRE:
-                            result = OneWireNode::sendDiscoveryAll();
-                            break;
-                        case DISC_BLE:
-                            result = BLESensor::sendDiscoveryAll();
-                            break;
-                        case DISC_AUX:
-                            result = true;
-                            for (int i=0; i<sizeof(auxInput) / sizeof(auxInput[0]); i++) {
-                                if (!auxInput[i].sendDiscovery()) {
-                                    result = false;
-                                    break;
-                                }
-                            }
-                            break;
-                    }
-                    if (result)
-                        discFlags |= 1<<discFlagPos;
-                    discFlagPos++; // advance even on failure so one failing discovery can't block the others
-                    break;
-                }
-                discFlagPos++;
-            }
-            if (discFlagPos > DISC_AUX)
-                discFlagPos = DISC_OTCONTROL;
-        }
-
         int newStatus = 1 << 0;
         if (otcontrol.masterConnected())
             newStatus |= 1 << 1;
@@ -227,14 +218,115 @@ void Mqtt::loop() {
                 lastSentStatus = newStatus;
         }
 
-        if ((millis() - lastStatus) > 5000) {
-            lastStatus = millis();
-            JsonDocument doc;
-            JsonObject jobj = doc.to<JsonObject>();
-            devstatus.buildDoc(jobj);
-            String statStr;
-            serializeJson(jobj, statStr);
-            cli.publish(haDisc.defaultStateTopic.c_str(), 0, false, statStr.c_str());
+        const uint32_t now = millis();
+        const uint16_t allDiscFlags = (1u << (DISC_AUX + 1)) - 1;
+        const bool discoveryPending = (discFlags & allDiscFlags) != allDiscFlags;
+        const bool queueEmpty = cli.queueSize() == 0;
+        const bool discoveryFirst = MqttSchedule::discoveryHasPriority(
+            now, lastDisc, discoveryPending, statusQueuedSinceDiscovery, queueEmpty);
+        if (uint32_t(now - lastStatus) > 5000 && uint32_t(now - lastStatusCheck) >= 250 &&
+            !discoveryFirst) {
+            lastStatusCheck = now;
+            if (cli.priorityPending()) {
+                if (uint32_t(now - lastBackpressureCount) >= 5000) {
+                    lastBackpressureCount = now;
+                    statusBackpressureSkipped.fetch_add(1, std::memory_order_relaxed);
+                }
+            } else {
+                lastStatus = now;
+                if (!MemoryPolicy::statusMayBuild(HeapDiagnostics::snapshot())) {
+                    statusMemorySkipped.fetch_add(1, std::memory_order_relaxed);
+                } else if (StatusGuard guard; !guard) {
+                    statusSkipped.fetch_add(1, std::memory_order_relaxed);
+                } else {
+                    JsonDocument doc;
+                    JsonObject jobj = doc.to<JsonObject>();
+                    devstatus.buildDoc(jobj);
+                    const size_t length = measureJson(jobj);
+                    statusPayloadBytes.store(length, std::memory_order_relaxed);
+                    struct {
+                        JsonObject object;
+                        bool failed;
+                    } serialization {jobj, jobj.isNull() || doc.overflowed()};
+                    devstatus.sampleMemory();
+                    statusPublishBlock.store(ESP.getMaxAllocHeap(), std::memory_order_relaxed);
+                    const size_t packetBytes = length + haDisc.defaultStateTopic.length() + 16;
+                    const bool memoryAvailable = MemoryPolicy::statusMayPublish(
+                        HeapDiagnostics::snapshot(), packetBytes);
+                    const bool published = memoryAvailable && !serialization.failed &&
+                        cli.publishWithWriter(haDisc.defaultStateTopic.c_str(), 0, false, length,
+                            [](uint8_t* buffer, size_t size, void* context) {
+                                auto* state = static_cast<decltype(serialization)*>(context);
+                                state->failed = serializeJson(state->object, reinterpret_cast<char*>(buffer), size) != size;
+                                return !state->failed;
+                            }, &serialization, AsyncMqttClient::QueuePolicy::Status) != 0;
+                    devstatus.sampleMemory();
+                    if (published)
+                        statusQueuedSinceDiscovery = true;
+                    if (serialization.failed) {
+                        statusSerializeErrors.fetch_add(1, std::memory_order_relaxed);
+                        statusErrors.fetch_add(1, std::memory_order_relaxed);
+                        log_w("MQTT status serialization failed");
+                    } else if (!memoryAvailable) {
+                        statusMemorySkipped.fetch_add(1, std::memory_order_relaxed);
+                    } else if (!published) {
+                        statusErrors.fetch_add(1, std::memory_order_relaxed);
+                        log_w("MQTT status publish failed");
+                    }
+                }
+                devstatus.sampleMemory();
+                devstatus.sampleLoopStack();
+            }
+        }
+        if (discoveryPending && MqttSchedule::discoveryCheckDue(now, lastDisc, lastDiscCheck)) {
+            lastDiscCheck = now;
+            if (cli.queueSize() == 0 &&
+                MqttSchedule::discoveryMayStart(now, lastDisc, statusQueuedSinceDiscovery) &&
+                MemoryPolicy::statusMayBuild(HeapDiagnostics::snapshot())) {
+                lastDisc = now;
+                statusQueuedSinceDiscovery = false;
+                while (discFlagPos <= DISC_AUX) {
+                    if ((discFlags & (1<<discFlagPos)) == 0) {
+                        bool result = false;
+                        switch (discFlagPos) {
+                            case DISC_OTCONTROL:
+                                result = otcontrol.sendDiscovery();
+                                break;
+                            case DISC_OTCONTROL_CAP:
+                                result = otcontrol.sendCapDiscoveries();
+                                break;
+                            case DISC_DEVSTATUS:
+                                result = devstatus.sendDiscovery();
+                                break;
+                            case DISC_FLAMESTATS:
+                                result = flameStats.sendDiscovery();
+                                break;
+                            case DISC_1WIRE:
+                                result = OneWireNode::sendDiscoveryAll();
+                                break;
+                            case DISC_BLE:
+                                result = BLESensor::sendDiscoveryAll();
+                                break;
+                            case DISC_AUX:
+                                result = true;
+                                for (int i=0; i<sizeof(auxInput) / sizeof(auxInput[0]); i++) {
+                                    if (!auxInput[i].sendDiscovery()) {
+                                        result = false;
+                                        break;
+                                    }
+                                }
+                                break;
+                        }
+                        if (result)
+                            discFlags |= 1<<discFlagPos;
+                        discFlagPos++; // advance even on failure so one failing discovery can't block the others
+                        break;
+                    }
+                    discFlagPos++;
+                }
+                if (discFlagPos > DISC_AUX)
+                    discFlagPos = DISC_OTCONTROL;
+            }
         }
     }
 }
@@ -251,7 +343,11 @@ bool Mqtt::publish(String topic, JsonDocument &payload, const bool retain) {
     if (!payload.isNull())
         serializeJson(payload, ps);
         
-    return (cli.publish(topic.c_str(), 0, retain, ps.c_str()) > 0);
+    return cli.publishWithWriter(topic.c_str(), 0, retain, ps.length(),
+        [](uint8_t *buffer, size_t size, void *context) {
+            memcpy(buffer, static_cast<const String *>(context)->c_str(), size);
+            return true;
+        }, &ps, AsyncMqttClient::QueuePolicy::Discovery) > 0;
 }
 
 void Mqtt::onMessage(const char *topic, String &payload, const bool retained) {

@@ -5,6 +5,8 @@
 #include "bthome.h"
 #include "devstatus.h"
 #include "main.h"
+#include "heapdiagnostics.h"
+#include <atomic>
 
 Sensor roomTemp[2] = {
     Sensor(0.2),
@@ -27,6 +29,7 @@ static constexpr uint32_t ONE_WIRE_INTERVAL_MS = 5000;
 static const uint32_t ONE_WIRE_CONVERSION_MS = DallasTemperature::millisToWaitForConversion(12);
 static bool oneWireConversionPending = false;
 static uint32_t oneWireMeasurementTime = 0;
+static std::atomic<bool> bleScanMemoryPaused{false};
 
 Sensor::Sensor(const double alpha):
     src(SOURCE_NA),
@@ -137,16 +140,46 @@ bool Sensor::isOtSource() {
     return (src == SOURCE_OT);
 }
 
+bool Sensor::isBleScanMemoryPaused() {
+    return bleScanMemoryPaused.load(std::memory_order_relaxed);
+}
+
 void Sensor::loopAll() {
     static uint32_t wifiConnectedMs = 0;
+    static uint32_t lastMemoryCheck = 0;
+    static MemoryPolicy::BleScanGuard scanGuard;
+    static bool stopFailedLogged = false;
+    static bool startFailedLogged = false;
+    const uint32_t now = millis();
+    if (uint32_t(now - lastMemoryCheck) >= 250) {
+        lastMemoryCheck = now;
+        bleScanMemoryPaused.store(scanGuard.update(HeapDiagnostics::snapshot(), now),
+                                  std::memory_order_relaxed);
+    }
     NimBLEScan* pBLEScan = NimBLEDevice::getScan();
     if (!WiFi.isConnected() && !configMode) {
-        wifiConnectedMs = millis();
-        if (pBLEScan && pBLEScan->isScanning())
-            pBLEScan->stop();
+        wifiConnectedMs = now;
     }
-    else if (pBLEScan && !pBLEScan->isScanning() && ((millis() - wifiConnectedMs) > 10000))
-        pBLEScan->start(0, false, true);
+    const bool mayScan = (WiFi.isConnected() || configMode) &&
+                         uint32_t(now - wifiConnectedMs) > 10000 &&
+                         !isBleScanMemoryPaused();
+    if (pBLEScan && !mayScan && pBLEScan->isScanning()) {
+        if (!pBLEScan->stop()) {
+            if (!stopFailedLogged)
+                log_e("BLE scan stop failed");
+            stopFailedLogged = true;
+        } else {
+            stopFailedLogged = false;
+        }
+    } else if (pBLEScan && mayScan && !pBLEScan->isScanning()) {
+        if (!pBLEScan->start(0, false, true)) {
+            if (!startFailedLogged)
+                log_e("BLE scan start failed");
+            startFailedLogged = true;
+        } else {
+            startFailedLogged = false;
+        }
+    }
 
     const bool smooth = ((millis() - lastSmooth) >= 60000);
     if (smooth)

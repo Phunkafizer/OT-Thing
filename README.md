@@ -131,6 +131,66 @@ When web authentication is configured, protected endpoints require a valid login
 * **`GET /otitems`** - Raw OpenTherm items and values from master and slave (JSON)
 * **`GET /topics`** - List all available MQTT control topics (text/plain)
 
+The status JSON and MQTT state include memory diagnostics in bytes:
+`minFreeHeap` is the heap low-water mark since boot (a conservative sum of
+per-region minima); `minSampledFreeHeap` is the lowest observed total free heap,
+sampled once per second and during status handling. `minSampledDmaFreeHeap`
+and `minSampledDmaLargestBlock` measure internal, 8-bit DMA-capable memory at
+the same sampling points. `minLargestBlock` is the smallest sampled largest free
+block, sampled once per second and during status handling; `loopStackMinFree`
+and `asyncTcpStackMinFree` are the minimum free stack for the Arduino loop and
+async TCP tasks. Stack values are omitted until the corresponding task has been
+sampled. These values reset on reboot, and sampling can miss brief minima. The
+original minimum and stack diagnostics are also available as Home Assistant MQTT sensors.
+The AsyncTCP task uses an 8192-byte stack and is not pinned to a specific core.
+Other AsyncTCP settings use library defaults, except that the MQTT client sets
+its own 30-second TCP acknowledgement timeout.
+`heapAllocFailures` counts failed allocations; after the first failure,
+`heapFirstFailure` records its requested size, capability flags and task name
+(or `ISR`). The callback cannot identify the allocations that consumed memory.
+MQTT status generation is skipped when heap or DMA-capable memory is low;
+`mqtt.statusMemorySkipped` counts these skips. BLE scanning pauses under more
+severe pressure and resumes after ten seconds of sufficient memory;
+`bleScanMemoryPauseRequested` reports that a pause was requested; scan start
+or stop failures are logged. Existing BLE temperature age and
+expiry rules still apply. The checks are snapshots and do not guarantee that
+another task cannot exhaust memory immediately afterwards.
+Before building MQTT status, the current limits require 32 KiB free heap,
+24 KiB free internal DMA-capable memory and an 8 KiB DMA-capable block. Before
+publishing, the packet must fit while leaving 16 KiB heap and 12 KiB DMA memory,
+with a DMA block of at least 4 KiB. BLE scanning pauses below 20 KiB heap,
+12 KiB DMA memory or a 3 KiB DMA block, and resumes only when the higher status
+build limits have been observed for ten seconds. These are conservative tuning values,
+not guaranteed reservations. Scheduled discovery groups are deferred while
+memory is low or MQTT packets are backed up; independently triggered discovery is not covered by this pacing.
+For non-TLS MQTT, at most 2048 bytes are handed to TCP without acknowledgement;
+this does not limit buffering elsewhere in the network stack.
+Deferred discovery groups are checked again after 250 ms. At most one MQTT
+status packet is prioritized ahead of queued QoS 0 discovery packets, without
+discarding them; `mqtt.statusBackpressureSkipped` counts prolonged waiting for
+that packet. If status cannot be published, scheduled discovery can still
+proceed after 30 seconds.
+HTTP status generation uses the same pre-build limits, returning HTTP 503 and
+incrementing `statusHttpMemoryBusy` when memory is low. WebSocket handshakes
+and log messages also use these limits and their existing rejection/drop counters.
+Only one HTTP or MQTT status document is retained at a time. While an HTTP
+status response is in progress, another HTTP status request receives 503 and
+an MQTT status cycle is skipped; a slow HTTP client can therefore delay MQTT
+status updates. The MQTT outgoing packet queue is limited to 8192 bytes, plus
+at most one prioritized status packet of up to 8192 bytes.
+MQTT status JSON is serialized directly into its outgoing packet, avoiding a
+second serialized payload buffer. The JSON document still occupies heap until
+serialization finishes.
+`statusHttpBusy`, `statusHttpErrors`, `mqtt.statusSkipped`, and
+`mqtt.statusErrors` count these rejections and failures since boot.
+`mqtt.statusSerializeErrors` counts serialization failures separately;
+`mqtt.statusPayloadBytes` and `mqtt.statusPublishBlock` show the most recent
+status size and largest internal heap block immediately before packet allocation.
+WebSocket log queues are limited to eight messages per client.
+`webSocketLogsDropped` counts broadcasts dropped or only partially delivered
+since boot; `webSocketHandshakesRejected` counts rejected handshakes.
+These safeguards cannot prevent every out-of-memory crash.
+
 ### Control Endpoints
 
 * **`GET /set?key=value`** - Update settings via query parameters
@@ -178,9 +238,26 @@ python tools/mock_otthing.py
 
 The server listens on `http://127.0.0.1:8081/`. It is useful for UI development and API integration, but it does not replace testing against physical OpenTherm hardware.
 
+The MQTT packet tests run on an attached ESP32-C3 and replace its running
+firmware. For example, with the test device on COM5:
+
+```bash
+platformio test --environment release --filter test_mqtt_packet --upload-port COM5 --test-port COM5
+```
+
+Reflash the application firmware after running the tests.
+
 ### MQTT Notes
 
 The device subscribes to control topics under `otthing/<device-id>/<key>/set`; `/topics` lists the supported keys. Home Assistant discovery is provided through MQTT when a broker is configured.
+
+The [AsyncMqttClient fork](https://github.com/Phunkafizer/async-mqtt-client)
+is included as a Git submodule and contains project-specific packet
+serialization and reconnect changes. Initialize submodules after cloning with
+`git submodule update --init --recursive`. Its MIT license is included with the library.
+
+`src/nothrow_new.cpp` replaces the toolchain's `new (std::nothrow)`, which can
+abort instead of returning `nullptr` when the heap is exhausted.
 
 Changes sent through the web API are also published to the corresponding MQTT `/set` topic as retained messages. A broker can replay retained commands when the device reconnects, including after a reboot. Keep this in mind for temporary controls such as Turbo mode, and clear any stale retained command from the broker when needed.
 
@@ -229,6 +306,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 
 ### Boilers, heatpumps, heating systems, ventilation systems
 * **ACV** compact HRE eco 18 solo
+* **Beretta** Exclusive Green HE 25 R.S.I.
 * **De Dietrich** Inidens 20/24 MI
 * **De Dietrich** MCR 24 Home
 * **De Dietrich** MPX 24/29 MI Compact
@@ -237,6 +315,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **Elco** Trigon S 
 * **Hoval** TopGas
 * **Ideal** Logic Max combi
+* **Italtherm** City Class 30 HK
 * **Immergas** Victrix Tera 24 Plus
 * **Intergas** Kombi Kompakt HRE 36/30 A
 * **Intergas** Xtreme 36
@@ -254,10 +333,12 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **Viessmann** Vitodens 100-W (B1KG)
 * **Weheat** Sparrow P60
 * **Westen** Boyler Digit+
+* **Warmhaus** Enerwa Plus
 * **Windhager** BioWin (Pellet)
 
 ### Roomunits, thermostats, others
 * **Baxi** RC 06.20
+* **Beretta** REC 07
 * **De Dietrich** AD304
 * **De Dietrich** iSense (AD289)
 * **Evohome** R8810 bridge
@@ -273,6 +354,7 @@ Below is an excerpt of hardware devices reported to work successfully with **OTt
 * **Siemens** QAA73
 * **TADO** Thermostat X
 * **Theben / Windhager** RAM 786
+* **Warmhaus** RecoWa SRT01
 
 ---
 *Feel free to open a Pull Request or issue to report additional compatible devices!*

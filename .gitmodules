@@ -1,3 +1,7 @@
 [submodule "Firmware/lib/opentherm_library"]
 	path = Firmware/lib/opentherm_library
 	url = https://github.com/Phunkafizer/opentherm_library
+[submodule "Firmware/lib/AsyncMqttClient"]
+	path = Firmware/lib/AsyncMqttClient
+	url = https://github.com/Phunkafizer/async-mqtt-client.git
+	branch = develop

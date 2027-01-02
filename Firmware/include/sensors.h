@@ -75,6 +75,7 @@ public:
     bool isMqttSource();
     bool isOtSource();
     static void loopAll();
+    static bool isBleScanMemoryPaused();
     explicit operator bool() const;
     static std::vector<Sensor*> findByOwn(const OneWireNode *own);
 protected:

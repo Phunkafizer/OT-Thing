@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
+#include <atomic>
 #include "util.h"
 
 extern PGM_P STR_STATKEY_MASTER PROGMEM;
@@ -57,13 +58,49 @@ extern class DevStatus {
 friend class DevStatusLock;
 private:
     SemaphoreHandle_t mutex;
+    std::atomic<uint32_t> minLargestBlock{UINT32_MAX};
+    std::atomic<uint32_t> minSampledFreeHeap{UINT32_MAX};
+    std::atomic<uint32_t> minSampledDmaFreeHeap{UINT32_MAX};
+    std::atomic<uint32_t> minSampledDmaLargestBlock{UINT32_MAX};
+    std::atomic<uint32_t> loopStackMinFree{UINT32_MAX};
+    std::atomic<uint32_t> asyncTcpStackMinFree{UINT32_MAX};
+    std::atomic_flag statusInUse = ATOMIC_FLAG_INIT;
+    std::atomic<uint32_t> statusHttpBusy{0};
+    std::atomic<uint32_t> statusHttpMemoryBusy{0};
+    std::atomic<uint32_t> statusHttpErrors{0};
 public:
     DevStatus();
     bool lock();
     void unlock();
+    void sampleMemory();
+    void sampleLoopStack();
+    void sampleAsyncTcpStack();
+    void writeMemoryDiagnostics(JsonObject doc);
+    bool tryAcquireStatus();
+    void releaseStatus();
+    void recordHttpStatusBusy();
+    void recordHttpStatusMemoryBusy();
+    void recordHttpStatusError();
     void buildDoc(JsonObject doc);
     bool sendDiscovery();
     uint32_t numWifiDiscon;
 } devstatus;
+
+class StatusGuard {
+public:
+    StatusGuard(): acquired(devstatus.tryAcquireStatus()) {}
+    StatusGuard(const StatusGuard &) = delete;
+    StatusGuard &operator=(const StatusGuard &) = delete;
+    StatusGuard(StatusGuard &&other) noexcept: acquired(other.acquired) {
+        other.acquired = false;
+    }
+    ~StatusGuard() {
+        if (acquired)
+            devstatus.releaseStatus();
+    }
+    explicit operator bool() const { return acquired; }
+private:
+    bool acquired;
+};
 
 #endif
